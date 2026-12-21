@@ -23,7 +23,7 @@ import {
 import { MEMBER_COLORS, STATUS_CATEGORIES, SWATCHES, type MemberRecord } from '@oppidum/shared';
 import { useApp } from '../app/context';
 import { BrandMark } from '../components/Brand';
-import { DemoBanner, DemoDisabledNote } from '../components/DemoBanner';
+import { DemoBanner, DemoDisabledNote, DemoSwitchUser } from '../components/DemoBanner';
 import { MemberAvatar } from '../components/Avatar';
 import { Sheet } from '../components/Sheet';
 import { toast } from '../app/toast';
@@ -3427,6 +3427,7 @@ function AdminConsole({ member, onSignedOut }: { member: MemberRecord; onSignedO
           <span className="help" style={{ fontWeight: 700 }}>
             {member.emoji} {member.name}
           </span>
+          <DemoSwitchUser />
           <Link to="/today" className="btn btn-ghost btn-sm">
             <ArrowLeft size={14} /> Open Oppidum
           </Link>

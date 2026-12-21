@@ -8,6 +8,9 @@
 
 Self-hosted · one Docker container · SQLite · installable PWA · invites, not sign-ups
 
+> [!TIP]
+> **Take it for a test drive:** try the live demo at **[demo.oppidum.uk](https://demo.oppidum.uk)** — no sign-up or password needed, with sample data that resets every 10 minutes. Uploads, sharing, calendar feeds and admin changes are disabled in the demo.
+
 ![Oppidum's Today page on a laptop, with events, tasks and lists for a made-up family](docs/images/today-desktop.png?v=2)
 
 ## 🤖 AI Disclosure

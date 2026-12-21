@@ -4029,5 +4029,19 @@ select.input-sm {
 }
 
 .admin-shell .demo-banner {
-  margin: 12px 24px 0;
+  margin: 12px 24px 14px;
+}
+
+.demo-switch-btn {
+  white-space: nowrap;
+}
+
+@media (max-width: 560px) {
+  .demo-switch-btn .demo-switch-label {
+    display: none;
+  }
+  .demo-switch-btn {
+    padding-left: 8px;
+    padding-right: 8px;
+  }
 }

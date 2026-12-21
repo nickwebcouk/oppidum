@@ -1,6 +1,8 @@
-import type { ReactNode } from 'react';
-import { Info } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
+import { Info, Users } from 'lucide-react';
 import { useApp } from '../app/context';
+import { resetLocalData, setDeviceToken } from '../app/sync';
+import { toast } from '../app/toast';
 
 export function DemoBanner({ admin = false }: { admin?: boolean }) {
   const { bootstrap } = useApp();
@@ -40,5 +42,60 @@ export function DemoDisabledNote({ children }: { children: ReactNode }) {
     <p className="demo-disabled-note" role="note">
       <Info size={14} aria-hidden="true" /> {children}
     </p>
+  );
+}
+
+export function DemoSwitchUser() {
+  const { bootstrap, member } = useApp();
+  const demo = bootstrap?.demo;
+  const [busy, setBusy] = useState(false);
+  if (!demo?.enabled || !member) return null;
+  const other = demo.users.find((u) => u.role !== member.role);
+  if (!other) return null;
+  const label = other.role === 'admin' ? 'Admin' : 'Regular user';
+
+  const switchUser = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const res = await fetch('/api/demo/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ role: other.role, deviceName: 'Demo switch', platform: 'demo' }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.token) {
+        toast(data.error || 'Could not switch demo user.', 'error');
+        setBusy(false);
+        return;
+      }
+      try {
+        localStorage.removeItem('oppidum_me_cache');
+      } catch {
+        /* ignore */
+      }
+      setDeviceToken(data.token);
+      const reset = await resetLocalData();
+      if (!reset) {
+        toast('Close any other Oppidum tabs, then try switching again.', 'error');
+        setBusy(false);
+      }
+    } catch {
+      toast('Could not switch demo user.', 'error');
+      setBusy(false);
+    }
+  };
+
+  return (
+    <button
+      type="button"
+      className="btn btn-ghost btn-sm demo-switch-btn"
+      onClick={() => void switchUser()}
+      disabled={busy}
+      title={`Switch demo user to ${other.name} (${label})`}
+    >
+      <Users size={15} aria-hidden="true" />
+      <span className="demo-switch-label">{busy ? 'Switching…' : `Switch to ${other.name}`}</span>
+    </button>
   );
 }

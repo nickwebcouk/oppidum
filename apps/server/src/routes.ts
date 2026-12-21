@@ -435,6 +435,8 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     let csrfToken: string | null = null;
     if (member.role === 'admin') {
       ({ csrfToken } = createAdminSession(req, reply, member.id));
+    } else {
+      clearAdminSession(req, reply);
     }
     reply.header('Cache-Control', 'no-store');
     return {

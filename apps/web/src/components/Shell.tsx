@@ -3,7 +3,7 @@ import { CalendarDays, CloudOff, ListChecks, RefreshCw, Settings, SquareCheck, S
 import { useApp } from '../app/context';
 import { useSyncState } from '../app/sync';
 import { BrandMark } from './Brand';
-import { DemoBanner } from './DemoBanner';
+import { DemoBanner, DemoSwitchUser } from './DemoBanner';
 import { OmniBox } from './OmniBox';
 import { Inbox } from './Inbox';
 import { MemberAvatar } from './Avatar';
@@ -79,6 +79,7 @@ export function Shell() {
           </NavLink>
           <OmniBox />
           <div className="topbar-right">
+            <DemoSwitchUser />
             <SyncBadge />
             <Inbox />
             <NavLink to="/settings" className="icon-btn" aria-label="Settings" style={{ overflow: 'hidden', padding: 0 }}>
