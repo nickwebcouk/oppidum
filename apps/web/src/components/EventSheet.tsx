@@ -100,7 +100,8 @@ export function EventSheet({
   onClose: () => void;
 }) {
   const navigate = useNavigate();
-  const { member, members, tz, me, defaultCalendarId } = useApp();
+  const { member, members, tz, me, defaultCalendarId, bootstrap } = useApp();
+  const demo = !!bootstrap?.demo?.enabled;
   const eventRaw = useLiveQuery(async () => (eventId ? (await db.events.get(eventId)) ?? null : null), [eventId]);
   const event = (eventRaw ?? null) as (EventRecord & { _pending?: number }) | null;
   const loadingEvent = !!eventId && eventRaw === undefined;
@@ -180,6 +181,11 @@ export function EventSheet({
       setLinksEnabled(!!me?.settings.external_sharing_enabled);
       return;
     }
+    if (demo) {
+      setLinks([]);
+      setLinksEnabled(false);
+      return;
+    }
     let cancelled = false;
     void deviceApi<{ enabled: boolean; links: any[] }>(`/api/events/${eventId}/share-links`).then((res) => {
       if (cancelled || !res.ok || !res.data) return;
@@ -189,7 +195,7 @@ export function EventSheet({
     return () => {
       cancelled = true;
     };
-  }, [eventId, me?.settings.external_sharing_enabled]);
+  }, [eventId, me?.settings.external_sharing_enabled, demo]);
 
   if (!open) return null;
   if (loadingEvent) {
@@ -724,7 +730,9 @@ export function EventSheet({
             </span>
             {!linksEnabled ? (
               <p className="help">
-                External invite links are turned off. An admin can enable them in Admin → Sharing, where the effect is explained before switching on.
+                {demo
+                  ? 'External invite links and guest RSVPs are disabled in the demo.'
+                  : 'External invite links are turned off. An admin can enable them in Admin → Sharing, where the effect is explained before switching on.'}
               </p>
             ) : (
               <>

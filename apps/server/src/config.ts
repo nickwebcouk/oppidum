@@ -27,6 +27,14 @@ export const VERSION = {
 };
 export const MAX_UPLOAD_BYTES = Number(process.env.MAX_UPLOAD_BYTES || 20 * 1024 * 1024);
 
+// Demo mode: public showcase instance with two passwordless personas, disabled
+// risky features and a supervisor that resets/seeds the data directory.
+export const DEMO_MODE = /^(1|true|yes|on)$/i.test(process.env.DEMO_MODE || '');
+export const DEMO_RESET_MINUTES = Math.max(1, Number(process.env.DEMO_RESET_MINUTES || 10));
+// Optional shared secret used by scripts/demo/demo-loop.sh to seed a fresh demo
+// server while demo-mode guards are active. Never exposed to the browser.
+export const DEMO_SEED_TOKEN = process.env.DEMO_SEED_TOKEN || '';
+
 for (const dir of [DATA_DIR, UPLOADS_DIR, BACKUPS_DIR, PHOTO_CACHE_DIR]) {
   fs.mkdirSync(dir, { recursive: true });
 }

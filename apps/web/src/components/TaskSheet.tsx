@@ -110,7 +110,8 @@ export function TaskSheet({
   onOpenTask: (id: string) => void;
   defaults?: Record<string, any>;
 }) {
-  const { me, member, members, tz } = useApp();
+  const { me, member, members, tz, bootstrap } = useApp();
+  const demo = !!bootstrap?.demo?.enabled;
   const task = useLiveQuery(async () => (taskId ? db.tasks.get(taskId) : undefined), [taskId]) ?? null;
   const statusesRaw = (useLiveQuery(() => db.statuses.toArray(), []) ?? []) as StatusRecord[];
   const labelsRaw = (useLiveQuery(() => db.labels.toArray(), []) ?? []) as LabelRecord[];
@@ -746,11 +747,17 @@ export function TaskSheet({
             ) : (
               <p className="help">No photos or files yet.</p>
             )}
-            <label className="btn btn-ghost btn-sm" style={{ alignSelf: 'flex-start', cursor: uploading ? 'wait' : 'pointer' }}>
-              <Upload size={15} /> {uploading ? 'Uploading…' : 'Add photo or file'}
-              <input ref={fileRef} type="file" hidden disabled={uploading} onChange={(e) => void pickFile(e.target.files?.[0] || null)} />
-            </label>
-            <p className="help">Uploads need a connection; 20 MB max.</p>
+            {demo ? (
+              <p className="demo-disabled-note" role="note">File uploads are disabled in the demo.</p>
+            ) : (
+              <>
+                <label className="btn btn-ghost btn-sm" style={{ alignSelf: 'flex-start', cursor: uploading ? 'wait' : 'pointer' }}>
+                  <Upload size={15} /> {uploading ? 'Uploading…' : 'Add photo or file'}
+                  <input ref={fileRef} type="file" hidden disabled={uploading} onChange={(e) => void pickFile(e.target.files?.[0] || null)} />
+                </label>
+                <p className="help">Uploads need a connection; 20 MB max.</p>
+              </>
+            )}
           </div>
 
           <hr className="divider" />

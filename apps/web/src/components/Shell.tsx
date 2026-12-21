@@ -3,6 +3,7 @@ import { CalendarDays, CloudOff, ListChecks, RefreshCw, Settings, SquareCheck, S
 import { useApp } from '../app/context';
 import { useSyncState } from '../app/sync';
 import { BrandMark } from './Brand';
+import { DemoBanner } from './DemoBanner';
 import { OmniBox } from './OmniBox';
 import { Inbox } from './Inbox';
 import { MemberAvatar } from './Avatar';
@@ -88,6 +89,7 @@ export function Shell() {
           <div className="inbox-slot" id="inbox-slot" />
         </header>
         <main className="content">
+          <DemoBanner />
           <Outlet />
         </main>
       </div>

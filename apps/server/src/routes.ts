@@ -22,7 +22,8 @@ import {
   type ColourThemeId,
   type MemberRecord,
 } from '@oppidum/shared';
-import { APP_URL, BACKUPS_DIR, MAX_UPLOAD_BYTES, SYNC_INTERVAL_MS, UPLOADS_DIR, VERSION } from './config.ts';
+import { APP_URL, BACKUPS_DIR, DEMO_MODE, DEMO_RESET_MINUTES, DEMO_SEED_TOKEN, MAX_UPLOAD_BYTES, SYNC_INTERVAL_MS, UPLOADS_DIR, VERSION } from './config.ts';
+import { demoBlockMessage, validateDemoSyncOps } from './demo.ts';
 import {
   authAdmin,
   authDevice,
@@ -213,6 +214,24 @@ function currentAdminSessionId(req: FastifyRequest): string | null {
   return row?.id || null;
 }
 
+function demoInfo() {
+  if (!DEMO_MODE) return null;
+  const rows = qAll<any>(
+    `SELECT name, role, emoji, color FROM members
+     WHERE kind = 'adult' AND active = 1 AND deleted_at IS NULL AND role IN ('admin', 'member')
+     ORDER BY CASE role WHEN 'admin' THEN 0 ELSE 1 END, created_at ASC`,
+  );
+  const seen = new Set<string>();
+  const users: Array<{ role: 'admin' | 'member'; name: string; emoji: string; color: string }> = [];
+  for (const row of rows) {
+    if (seen.has(row.role)) continue;
+    seen.add(row.role);
+    users.push({ role: row.role, name: row.name, emoji: row.emoji || '🙂', color: row.color || '#E8AE1F' });
+    if (users.length === 2) break;
+  }
+  return { enabled: true, reset_minutes: DEMO_RESET_MINUTES, users };
+}
+
 function publicBootstrap() {
   const configured = getSetting<boolean>('configured', false);
   return {
@@ -224,6 +243,7 @@ function publicBootstrap() {
     version: VERSION,
     vapidPublicKey: configured ? publicVapidKey() : null,
     external_sharing_enabled: !!getSetting<boolean>('external_sharing_enabled', false),
+    demo: demoInfo(),
   };
 }
 
@@ -354,6 +374,10 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
   // read-only API allows token-authenticated cross-origin requests without
   // cookies. Tokens are scoped read-only and revoked from Admin → Displays.
   app.addHook('onSend', async (req, reply, payload) => {
+    if (DEMO_MODE) {
+      reply.header('X-Robots-Tag', 'noindex, nofollow');
+      reply.header('Cache-Control', 'no-store');
+    }
     if ((req.url || '').startsWith('/api/display/')) {
       reply.header('Access-Control-Allow-Origin', '*');
       reply.header('Access-Control-Allow-Headers', 'Authorization, Content-Type, X-Display-Token');
@@ -361,6 +385,13 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
       reply.header('Access-Control-Max-Age', '600');
     }
     return payload;
+  });
+
+  app.addHook('onRequest', async (req, reply) => {
+    if (DEMO_SEED_TOKEN && req.headers['x-demo-seed-token'] === DEMO_SEED_TOKEN) return;
+    const message = demoBlockMessage(req.method, req.url || '');
+    if (!message) return;
+    return reply.code(403).send({ error: message, code: 'DEMO_DISABLED' });
   });
 
   // Block cross-site state-changing calls to the admin API (including login)
@@ -383,6 +414,36 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
   app.get('/api/version', async () => VERSION);
 
   app.get('/api/bootstrap', async () => publicBootstrap());
+
+  app.post('/api/demo/login', async (req, reply) => {
+    if (!DEMO_MODE) throw notFound('Not found.');
+    requireRate(req, 'demo-login', 120, 10 * 60_000);
+    const body = z
+      .object({
+        role: z.enum(['admin', 'member']),
+        deviceName: z.string().trim().max(80).optional(),
+        platform: z.string().max(60).optional(),
+      })
+      .parse(req.body || {});
+    const member = qGet<any>(
+      `SELECT * FROM members WHERE role = ? AND kind = 'adult' AND active = 1 AND deleted_at IS NULL ORDER BY created_at ASC LIMIT 1`,
+      body.role,
+    );
+    if (!member) throw new HttpError(503, 'DEMO_NOT_READY', 'The demo is still starting. Refresh in a moment.');
+    const fallbackName = body.role === 'admin' ? 'Demo admin' : 'Demo member';
+    const login = createLoginSession(member.id, body.deviceName || fallbackName, body.platform || 'demo');
+    let csrfToken: string | null = null;
+    if (member.role === 'admin') {
+      ({ csrfToken } = createAdminSession(req, reply, member.id));
+    }
+    reply.header('Cache-Control', 'no-store');
+    return {
+      token: login.token,
+      device: login.device,
+      member: publicMember(member),
+      ...(csrfToken ? { csrfToken } : {}),
+    };
+  });
 
   // ---- Display shell, core Big Screen assets and pairing ------------------
   const sendDisplayShell = async (_req: FastifyRequest, reply: FastifyReply) =>
@@ -1182,6 +1243,10 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     const ctx = authDevice(req, reply);
     if (!ctx) return reply;
     const body = z.object({ ops: z.array(z.record(z.string(), z.any())).max(500) }).parse(req.body);
+    if (DEMO_MODE) {
+      requireRate(req, 'demo-sync-push', 180, 60_000);
+      validateDemoSyncOps(body.ops as Array<Record<string, any>>);
+    }
     return applySyncPush(publicMember(ctx.member), ctx.device.id, body.ops as any);
   });
 

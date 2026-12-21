@@ -5,6 +5,7 @@ import { browserSupportsWebAuthn, startAuthentication } from '@simplewebauthn/br
 import { useApp } from '../app/context';
 import { setDeviceToken } from '../app/sync';
 import { BrandMark } from '../components/Brand';
+import { DemoBanner } from '../components/DemoBanner';
 import { PasswordInput } from '../components/PasswordInput';
 import { toast } from '../app/toast';
 
@@ -52,6 +53,13 @@ export function LoginPage({ inviteCode }: { inviteCode?: string }) {
   const [mfaToken, setMfaToken] = useState<string | null>(null);
   const [mfaCode, setMfaCode] = useState('');
   const [passkeyBusy, setPasskeyBusy] = useState(false);
+  const demo = bootstrap?.demo?.enabled ? bootstrap.demo : null;
+  const [demoRole, setDemoRole] = useState<'admin' | 'member'>(() => bootstrap?.demo?.users?.[0]?.role || 'admin');
+  const [demoBusy, setDemoBusy] = useState(false);
+  useEffect(() => {
+    if (!demo?.users?.length) return;
+    if (!demo.users.some((u) => u.role === demoRole)) setDemoRole(demo.users[0]!.role);
+  }, [demo, demoRole]);
   const passkeysSupported = useMemo(() => {
     try {
       return typeof window !== 'undefined' && browserSupportsWebAuthn();
@@ -90,6 +98,32 @@ export function LoginPage({ inviteCode }: { inviteCode?: string }) {
       setError('Couldn’t reach Oppidum. Check your connection and try again.');
     } finally {
       setBusy(false);
+    }
+  };
+
+  const submitDemo = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (demoBusy) return;
+    setDemoBusy(true);
+    setError(null);
+    try {
+      const res = await fetch('/api/demo/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ role: demoRole, deviceName: defaultDeviceName(), platform: platformLabel() }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(apiMessage(data, 'Could not start the demo. Refresh and try again.'));
+        return;
+      }
+      setDeviceToken(data.token);
+      toast(`Welcome to the demo, ${data.member?.name || 'friend'}!`, 'success');
+      navigate('/today');
+    } catch {
+      setError('Couldn’t reach Oppidum. Check your connection and try again.');
+    } finally {
+      setDemoBusy(false);
     }
   };
 
@@ -169,10 +203,38 @@ export function LoginPage({ inviteCode }: { inviteCode?: string }) {
             </div>
           </div>
         </div>
-        <h1>Sign in to {household}</h1>
-        <p className="lead">Every member has their own email and password. Install Oppidum on any device and sign in there too — no pairing codes.</p>
+        <h1>{demo ? `Try ${household}` : `Sign in to ${household}`}</h1>
+        {demo ? (
+          <>
+            <p className="lead">Explore Oppidum with sample data — pick a demo user, no password needed.</p>
+            <DemoBanner />
+            {!demo.users.length ? (
+              <p className="help">The demo household is starting up. Refresh in a moment.</p>
+            ) : (
+              <form className="stack" onSubmit={submitDemo} noValidate>
+                <div className="field">
+                  <label htmlFor="demo-user">Sign in as</label>
+                  <select id="demo-user" className="input" value={demoRole} onChange={(e) => setDemoRole(e.target.value === 'admin' ? 'admin' : 'member')}>
+                    {demo.users.map((u) => (
+                      <option key={u.role} value={u.role}>
+                        {u.emoji} {u.name} — {u.role === 'admin' ? 'Admin (read-only console)' : 'Regular user'}
+                      </option>
+                    ))}
+                  </select>
+                  <p className="help">There is no password in the demo. Choose Admin to look around the read-only admin console, or Regular user to try the everyday app.</p>
+                </div>
+                {error ? <p className="auth-error">{error}</p> : null}
+                <button type="submit" className="btn btn-primary btn-block" disabled={demoBusy || !demo.users.length}>
+                  <LogIn size={16} /> {demoBusy ? 'Entering…' : 'Enter demo'}
+                </button>
+              </form>
+            )}
+          </>
+        ) : (
+          <>
+            <p className="lead">Every member has their own email and password. Install Oppidum on any device and sign in there too — no pairing codes.</p>
 
-        {!bootstrap?.configured ? (
+            {!bootstrap?.configured ? (
           <>
             <p className="help" style={{ marginBottom: 10 }}>
               Oppidum hasn’t been set up yet.
@@ -258,16 +320,22 @@ export function LoginPage({ inviteCode }: { inviteCode?: string }) {
             ) : null}
           </>
         )}
+          </>
+        )}
 
-        <div className="auth-links">
-          <Link to={`/register${inviteCode ? `?code=${encodeURIComponent(inviteCode)}` : ''}`}>
-            <u>Have an invite code? Create your account</u>
-          </Link>
-          <Link to="/admin">Admin console →</Link>
-        </div>
-        <p className="help" style={{ marginTop: 10, textAlign: 'center' }}>
-          Forgot your password? Ask an admin to set a new one in Admin → Members.
-        </p>
+        {!demo ? (
+          <>
+            <div className="auth-links">
+              <Link to={`/register${inviteCode ? `?code=${encodeURIComponent(inviteCode)}` : ''}`}>
+                <u>Have an invite code? Create your account</u>
+              </Link>
+              <Link to="/admin">Admin console →</Link>
+            </div>
+            <p className="help" style={{ marginTop: 10, textAlign: 'center' }}>
+              Forgot your password? Ask an admin to set a new one in Admin → Members.
+            </p>
+          </>
+        ) : null}
       </div>
     </div>
   );

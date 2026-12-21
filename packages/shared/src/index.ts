@@ -252,12 +252,26 @@ export interface HouseholdSettings {
   external_sharing_enabled: boolean;
 }
 
+export interface DemoUserInfo {
+  role: 'admin' | 'member';
+  name: string;
+  emoji: string;
+  color: string;
+}
+
+export interface DemoInfo {
+  enabled: boolean;
+  reset_minutes: number;
+  users: DemoUserInfo[];
+}
+
 export interface Bootstrap {
   configured: boolean;
   household: { name: string; timezone: string };
   version: { commit: string; branch: string; builtAt: string };
   vapidPublicKey: string | null;
   external_sharing_enabled: boolean;
+  demo: DemoInfo | null;
 }
 
 export interface DeviceInfo {

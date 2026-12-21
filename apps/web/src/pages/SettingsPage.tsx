@@ -6,6 +6,7 @@ import { COLOUR_THEMES, MEMBER_COLORS, isSingleGrapheme, singleGrapheme, type Ap
 import { useApp } from '../app/context';
 import { deviceApi, resetLocalData, stopSync, useSyncState } from '../app/sync';
 import { MemberAvatar } from '../components/Avatar';
+import { DemoDisabledNote } from '../components/DemoBanner';
 import { ColorPicker, EmojiInput, EmojiSuggestions } from '../components/Pickers';
 import { PasswordInput } from '../components/PasswordInput';
 import { toast } from '../app/toast';
@@ -23,6 +24,7 @@ function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
 export function SettingsPage() {
   const { me, member, email, theme, setTheme, resolvedTheme, colourTheme, setColourTheme, bootstrap, householdName, tz, refreshMe } = useApp();
   const sync = useSyncState();
+  const demo = !!bootstrap?.demo?.enabled;
   const [pushBusy, setPushBusy] = useState(false);
   const [pushOn, setPushOn] = useState<boolean | null>(null);
   const [confirmSignOut, setConfirmSignOut] = useState(false);
@@ -80,9 +82,13 @@ export function SettingsPage() {
   };
 
   useEffect(() => {
+    if (demo) {
+      setApiKeysLoading(false);
+      return;
+    }
     void loadSecurity();
     void loadApiKeys();
-  }, []);
+  }, [demo]);
 
   useEffect(() => {
     if (!member) return;
@@ -543,6 +549,11 @@ export function SettingsPage() {
           <h2 className="section-title" style={{ marginBottom: 6 }}>
             <MapPin size={18} /> Your location <span className="badge">Optional</span>
           </h2>
+          {demo ? (
+            <DemoDisabledNote>Weather locations are locked in the demo — the sample household already has a weather location.</DemoDisabledNote>
+          ) : (
+            <>
+
           <p className="help" style={{ marginBottom: 10 }}>
             Used for the small weather line on Today, like “🌧️ Rainy · 11°”. Weather data comes from Open-Meteo (free, no API key) and is fetched by this server.
             {me?.household_weather_location ? (
@@ -601,6 +612,9 @@ export function SettingsPage() {
             Coordinates are stored on this server (e.g. {member?.latitude != null && member?.longitude != null ? `${member.latitude.toFixed(2)}, ${member.longitude.toFixed(2)}` : 'none yet'}) and weather is refreshed at most every 15 minutes.
             {!member?.location_name && me?.household_weather_location ? ' Your personal location overrides the household default.' : ''}
           </p>
+
+            </>
+          )}
         </section>
 
         <section className="panel">
@@ -675,6 +689,11 @@ export function SettingsPage() {
           <h2 className="section-title" style={{ marginBottom: 10 }}>
             <Bell size={18} /> Notifications on this device
           </h2>
+          {demo ? (
+            <DemoDisabledNote>Push notifications are disabled in the demo.</DemoDisabledNote>
+          ) : (
+            <>
+
           {pushOn === null ? (
             <p className="help">Checking…</p>
           ) : pushOn ? (
@@ -695,6 +714,9 @@ export function SettingsPage() {
               <button type="button" className="btn btn-primary btn-sm" disabled={pushBusy || !pushSupported} onClick={() => void enablePush()}>
                 <Bell size={15} /> {pushBusy ? 'Turning on…' : 'Turn on notifications'}
               </button>
+            </>
+          )}
+
             </>
           )}
         </section>
@@ -778,6 +800,11 @@ export function SettingsPage() {
           <h2 className="section-title" style={{ marginBottom: 10 }}>
             <KeyRound size={18} /> Sign-in &amp; password
           </h2>
+          {demo ? (
+            <DemoDisabledNote>Password changes are disabled in the demo — use the demo sign-in dropdown to switch users.</DemoDisabledNote>
+          ) : (
+            <>
+
           <p className="help" style={{ marginBottom: 10 }}>
             You sign in with <strong>{email || 'your email'}</strong> and your password on every device where you install Oppidum. Changing it here keeps your API keys working so integrations stay connected.
           </p>
@@ -800,12 +827,20 @@ export function SettingsPage() {
           <p className="help" style={{ marginTop: 8 }}>
             Forgot it? An admin can set a new one for you in Admin → Members.
           </p>
+
+            </>
+          )}
         </section>
 
         <section className="panel">
           <h2 className="section-title" style={{ marginBottom: 6 }}>
             <KeyRound size={18} /> API keys
           </h2>
+          {demo ? (
+            <DemoDisabledNote>API keys are disabled in the demo.</DemoDisabledNote>
+          ) : (
+            <>
+
           <p className="help" style={{ marginBottom: 10 }}>
             API keys let scripts, Home Assistant and custom boards read and update Oppidum without signing in. Send the key as <code>Authorization: Bearer &lt;key&gt;</code> (or <code>X-API-Key</code>) to the same <code>/api/…</code> endpoints the app uses — for example <code>GET /api/sync/pull</code> and <code>POST /api/sync/push</code>.{' '}
             {member?.role === 'admin'
@@ -924,12 +959,20 @@ export function SettingsPage() {
               ))}
             </div>
           )}
+
+            </>
+          )}
         </section>
 
         <section className="panel">
           <h2 className="section-title" style={{ marginBottom: 6 }}>
             <Fingerprint size={18} /> Passkeys &amp; two-factor
           </h2>
+          {demo ? (
+            <DemoDisabledNote>Passkeys and two-factor authentication are disabled in the demo.</DemoDisabledNote>
+          ) : (
+            <>
+
           <p className="help" style={{ marginBottom: 12 }}>
             Optional extras for your login. A <strong>passkey</strong> lets you sign in with Face ID, Touch ID, Windows Hello or a security key instead of your password. <strong>Two-factor authentication</strong> asks for a 6-digit code from an authenticator app after your password (including the admin console) — passkey sign-ins don’t need the code.
           </p>
@@ -1075,6 +1118,9 @@ export function SettingsPage() {
             ) : null}
             {!security?.totp_enabled && !totpSetup && totpError ? <p className="auth-error">{totpError}</p> : null}
           </div>
+
+            </>
+          )}
         </section>
 
         <section className="panel">

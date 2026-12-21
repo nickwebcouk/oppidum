@@ -23,6 +23,7 @@ import {
 import { MEMBER_COLORS, STATUS_CATEGORIES, SWATCHES, type MemberRecord } from '@oppidum/shared';
 import { useApp } from '../app/context';
 import { BrandMark } from '../components/Brand';
+import { DemoBanner, DemoDisabledNote } from '../components/DemoBanner';
 import { MemberAvatar } from '../components/Avatar';
 import { Sheet } from '../components/Sheet';
 import { toast } from '../app/toast';
@@ -97,6 +98,33 @@ function AdminLogin({ onLogin }: { onLogin: (member: MemberRecord) => void }) {
     }
     onLogin(res.data.member);
   };
+
+  const isDemo = !!bootstrap?.demo?.enabled;
+
+  if (isDemo) {
+    return (
+      <div className="centered-page">
+        <div className="auth-card">
+          <div className="auth-head">
+            <BrandMark size={46} />
+            <div>
+              <strong style={{ fontFamily: 'var(--font-display)', fontSize: '1.05rem' }}>Oppidum</strong>
+              <div className="muted small" style={{ fontWeight: 700 }}>
+                Admin console · Demo
+              </div>
+            </div>
+          </div>
+          <h1>Demo admin console</h1>
+          <DemoDisabledNote>
+            The admin console is read-only in the demo. Choose the Admin user on the demo sign-in screen to look around.
+          </DemoDisabledNote>
+          <Link className="btn btn-primary btn-block" to="/login" style={{ marginTop: 12 }}>
+            Go to demo sign in
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="centered-page">
@@ -3407,6 +3435,7 @@ function AdminConsole({ member, onSignedOut }: { member: MemberRecord; onSignedO
           </button>
         </div>
       </div>
+      <DemoBanner admin />
       <nav className="admin-tabs" aria-label="Admin sections">
         {TABS.map(([id, label]) => (
           <button key={id} type="button" className={tab === id ? 'active' : ''} aria-current={tab === id ? 'page' : undefined} onClick={() => go(id)}>
