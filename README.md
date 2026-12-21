@@ -8,7 +8,7 @@
 
 Self-hosted · one Docker container · SQLite · installable PWA · invites, not sign-ups
 
-![Oppidum's Today page on a laptop, with events, tasks and lists for a made-up family](docs/images/today-desktop.png)
+![Oppidum's Today page on a laptop, with events, tasks and lists for a made-up family](docs/images/today-desktop.png?v=2)
 
 ## 🤖 AI Disclosure
 
@@ -81,9 +81,9 @@ Everyone signs in on their own device with email and password (passkeys and auth
 
 Some of us run a homelab, a small IT pile, or just the Wi-Fi for a household of five. The same task board already has everything a ticket queue needs:
 
-![The task board with custom statuses and labels](docs/images/tasks-board.png)
+![The task board with custom statuses and labels](docs/images/tasks-board.png?v=2)
 
-![A task open in the detail drawer: status, priority, category, assignees, due date and labels](docs/images/task-detail.png)
+![A task open in the detail drawer: status, priority, category, assignees, due date and labels](docs/images/task-detail.png?v=2)
 
 - **Statuses** — *To do → In progress → Blocked → Done*, or rename and add your own.
 - **Categories / work streams** — *Kitchen*, *DIY*, *Homelab*, *Devices*, *School*; shared across tasks and lists.
@@ -138,7 +138,7 @@ Spring clean your calendar clutter: **one shared family calendar, viewed through
 
 You can also publish secret read-only ICS links scoped to one member's view for Apple Calendar, Google or Outlook, share individual events with guests (off by default, admin-gated), and send RSVPs from inside Oppidum.
 
-![The family calendar in month view, colour-coded by calendar](docs/images/calendar-month.png)
+![The family calendar in month view, colour-coded by calendar](docs/images/calendar-month.png?v=2)
 
 ---
 
@@ -146,11 +146,11 @@ You can also publish secret read-only ICS links scoped to one member's view for 
 
 **Lists** are shared checklists with quantities, notes and optional categories — one shopping list can split *Christmas dinner* from *Normal shopping* without losing its mind, and any item can be promoted into a task that carries its category with it.
 
-![The Lists page with grouped shopping items](docs/images/lists.png)
+![The Lists page with grouped shopping items](docs/images/lists.png?v=2)
 
 **Big Screen** is a built-in TV dashboard. Pair a TV, tablet, kiosk browser or Raspberry Pi from **Admin → Displays** and pick from clock, up next, month calendar, tasks, lists, weather and an Immich photo album slideshow. Drag widgets onto a 12×8 landscape or 8×12 portrait grid, name up to 12 boards per display, rotate them on a schedule, customise colours and per-board text size (80–160%), and turn on automatic day/night themes that follow sunrise and sunset for your location. See [docs/DISPLAY.md](docs/DISPLAY.md) for the full board-building guide.
 
-![Oppidum's Big Screen board on a kitchen TV](docs/images/bigscreen.png)
+![Oppidum's Big Screen board on a kitchen TV](docs/images/bigscreen.png?v=2)
 
 <!-- Photo-board GIF slot: add a Big Screen Photos widget GIF (Immich album slideshow) at docs/images/bigscreen-photos.gif and reference it here. -->
 
@@ -164,7 +164,7 @@ To use the Photos widget, connect your Immich server under **Admin → Displays 
 
 The whole thing is an installable PWA. On mobile the day is one scroll, and the bottom bar gets you to Tasks, Calendar and Lists with a thumb.
 
-![Oppidum Today on a phone](docs/images/today-mobile.png)
+![Oppidum Today on a phone](docs/images/today-mobile.png?v=2)
 
 A few details that make daily use nice:
 
