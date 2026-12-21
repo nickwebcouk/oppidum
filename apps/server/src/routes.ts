@@ -23,7 +23,7 @@ import {
   type MemberRecord,
 } from '@oppidum/shared';
 import { APP_URL, BACKUPS_DIR, DEMO_MODE, DEMO_RESET_MINUTES, DEMO_SEED_TOKEN, MAX_UPLOAD_BYTES, SYNC_INTERVAL_MS, UPLOADS_DIR, VERSION } from './config.ts';
-import { demoBlockMessage, validateDemoSyncOps } from './demo.ts';
+import { demoBlockMessage, enforceDemoEntityLimit, validateDemoSyncOps } from './demo.ts';
 import {
   authAdmin,
   authDevice,
@@ -980,6 +980,10 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
   app.post('/api/categories', async (req, reply) => {
     const ctx = authDevice(req, reply);
     if (!ctx) return reply;
+    if (DEMO_MODE) {
+      requireRate(req, 'demo-taxonomy', 120, 60_000);
+      enforceDemoEntityLimit('category');
+    }
     const body = z
       .object({
         name: z.string().trim().min(1).max(60),
@@ -1002,6 +1006,10 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
   app.post('/api/labels', async (req, reply) => {
     const ctx = authDevice(req, reply);
     if (!ctx) return reply;
+    if (DEMO_MODE) {
+      requireRate(req, 'demo-taxonomy', 120, 60_000);
+      enforceDemoEntityLimit('label');
+    }
     const body = z
       .object({
         name: z.string().trim().min(1).max(40),

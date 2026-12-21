@@ -25,9 +25,10 @@ export function demoBlockMessage(method: string, url: string): string | null {
       return 'Account settings and security are disabled in the demo.';
     }
     if (path.startsWith('/api/admin/backups')) return 'Backups are disabled in the demo.';
-    if (path.startsWith('/api/admin/photo-sources') || path.startsWith('/api/admin/calendar-oauth')) {
+    if (path.startsWith('/api/admin/photo-sources') || path.startsWith('/api/admin/calendar-oauth') || path.startsWith('/api/admin/caldav')) {
       return 'Calendar and photo integrations are disabled in the demo.';
     }
+    if (path.startsWith('/api/oauth/')) return 'External integrations are disabled in the demo.';
     if (path === '/api/admin/feeds') return 'Calendar feeds are disabled in the demo.';
     return null;
   }
@@ -74,6 +75,8 @@ const DEMO_ENTITY_LIMITS: Record<string, number> = {
   list_item: 80,
   event: 40,
   rsvp: 80,
+  category: 16,
+  label: 16,
 };
 
 const DEMO_TABLE_BY_ENTITY: Record<string, string> = {
@@ -83,7 +86,20 @@ const DEMO_TABLE_BY_ENTITY: Record<string, string> = {
   list_item: 'list_items',
   event: 'events',
   rsvp: 'event_rsvps',
+  category: 'categories',
+  label: 'labels',
 };
+
+export function enforceDemoEntityLimit(entity: string, added = 1): void {
+  if (!DEMO_MODE) return;
+  const limit = DEMO_ENTITY_LIMITS[entity];
+  const table = DEMO_TABLE_BY_ENTITY[entity];
+  if (!limit || !table) return;
+  const current = Number(qGet<any>(`SELECT COUNT(*) AS c FROM ${table} WHERE deleted_at IS NULL`)?.c || 0);
+  if (current + added > limit) {
+    throw new HttpError(400, 'DEMO_LIMIT', `Demo limit: at most ${limit} ${entity.replace('_', ' ')}${limit === 1 ? '' : 's'} are allowed.`);
+  }
+}
 
 const DEMO_FIELD_LIMITS: Record<string, number> = {
   title: 120,
@@ -132,11 +148,6 @@ export function validateDemoSyncOps(ops: Array<Record<string, any>>): void {
     if (entity in DEMO_ENTITY_LIMITS) createdByEntity[entity] = (createdByEntity[entity] || 0) + 1;
   }
   for (const [entity, added] of Object.entries(createdByEntity)) {
-    const table = DEMO_TABLE_BY_ENTITY[entity];
-    if (!table) continue;
-    const current = Number(qGet<any>(`SELECT COUNT(*) AS c FROM ${table} WHERE deleted_at IS NULL`)?.c || 0);
-    if (current + added > DEMO_ENTITY_LIMITS[entity]!) {
-      throw new HttpError(400, 'DEMO_LIMIT', `Demo limit: at most ${DEMO_ENTITY_LIMITS[entity]} ${entity.replace('_', ' ')}s are allowed.`);
-    }
+    enforceDemoEntityLimit(entity, added);
   }
 }
