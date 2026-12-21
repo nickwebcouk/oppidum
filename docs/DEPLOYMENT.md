@@ -16,7 +16,7 @@ Oppidum is deployed from a prebuilt image; building from source on the server is
 The included GitHub Actions workflow (`.github/workflows/docker-publish.yml`) runs typecheck and tests on every push to `main` and every `v*` tag, then builds `linux/amd64` + `linux/arm64` images and pushes them to:
 
 ```text
-ghcr.io/<owner>/<repo>
+ghcr.io/nickwebcouk/oppidum
 ```
 
 Tags: `latest` (default branch), branch name, `v*` tag / semver tags, and `sha-<short>` for every commit. Docs-only changes (`README.md`, `docs/**`, `deploy/**`, `.env.example`, etc.) are skipped via `paths-ignore` so they don't trigger a new image build. It uses the built-in `GITHUB_TOKEN`, so no extra secrets are needed; the workflow requests `packages: write`.
@@ -31,16 +31,16 @@ sudo install -d -o "$(id -u)" -g "$(id -g)" /opt/oppidum
 
 cd /opt/oppidum
 # grab the example compose file and env, or copy them from a source checkout
-curl -fsSLO https://raw.githubusercontent.com/<owner>/<repo>/main/deploy/docker-compose.yml
-curl -fsSLO https://raw.githubusercontent.com/<owner>/<repo>/main/.env.example
+curl -fsSLO https://raw.githubusercontent.com/nickwebcouk/oppidum/main/deploy/docker-compose.yml
+curl -fsSLO https://raw.githubusercontent.com/nickwebcouk/oppidum/main/.env.example
 mv .env.example .env
 chmod 600 .env
 ```
 
-Set the image in `docker-compose.yml` (the compose `image:` field is the source of truth):
+`docker-compose.yml` already defaults to the published image `ghcr.io/nickwebcouk/oppidum:latest` (the compose `image:` field is the source of truth):
 
 ```yaml
-image: ghcr.io/<owner>/<repo>:latest
+image: ghcr.io/nickwebcouk/oppidum:latest
 ```
 
 Then edit `.env` with your public URL:
@@ -53,7 +53,7 @@ APP_URL=https://oppidum.example.com
 
 ```dotenv
 # optional override
-OPPIDUM_IMAGE=ghcr.io/<owner>/<repo>:sha-<commit>
+OPPIDUM_IMAGE=ghcr.io/nickwebcouk/oppidum:sha-<commit>
 ```
 
 For reproducible deploys, pin a `sha-<commit>` (or version) tag instead of `latest` — either directly in `docker-compose.yml` or as an `OPPIDUM_IMAGE` override in `.env`.
@@ -75,7 +75,7 @@ If you run Docker in rootless mode, add `user: "0:0"` to the `oppidum` service i
 ```yaml
 services:
   oppidum:
-    image: ghcr.io/<owner>/oppidum:latest
+    image: ghcr.io/nickwebcouk/oppidum:latest
     user: "0:0"
 ```
 

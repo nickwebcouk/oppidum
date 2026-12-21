@@ -24,7 +24,7 @@ Copy `deploy/docker-compose.yml` and `.env.example` (save it as `.env`) from thi
 ```yaml
 services:
   oppidum:
-    image: ghcr.io/your-org/oppidum:latest
+    image: ghcr.io/nickwebcouk/oppidum:latest
     container_name: oppidum
     restart: unless-stopped
     env_file:
@@ -48,7 +48,7 @@ CALDAV_SYNC_INTERVAL_MS=60000
 LOG_LEVEL=warn
 ```
 
-Edit the defaults: replace `your-org` with the published image owner, and use `127.0.0.1:6774:6774` for local machine access only or `0.0.0.0:6774:6774` for network-wide access. Also set `APP_URL` in `.env` to your instance URL.
+Edit the defaults: use `127.0.0.1:6774:6774` for local machine access only or `0.0.0.0:6774:6774` for network-wide access. Also set `APP_URL` in `.env` to your instance URL.
 
 Then run `docker compose up -d`, head to `http://<IP>:6774`, and follow the instructions.
 
