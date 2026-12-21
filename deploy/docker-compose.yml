@@ -5,7 +5,7 @@ services:
   oppidum:
     # Prebuilt image published to GitHub Container Registry; override with OPPIDUM_IMAGE in .env if needed.
     image: ${OPPIDUM_IMAGE:-ghcr.io/nickwebcouk/oppidum:latest}
-    # Rootless Docker: uncomment to map container root to your host user so /data is writable.
+    # Rootless Docker: uncomment to map container root (UID/GID 0) to your host user so /data/oppidum is writable.
     # user: "0:0"
     container_name: oppidum
     restart: unless-stopped

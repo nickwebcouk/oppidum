@@ -13,17 +13,6 @@ Port **6774** on loopback (`127.0.0.1:6774:6774`). Put an HTTPS reverse proxy (C
 
 Oppidum is deployed from a prebuilt image; building from source on the server is not required.
 
-The included GitHub Actions workflow (`.github/workflows/docker-publish.yml`) runs typecheck and tests on every push to `main` and every `v*` tag, then builds `linux/amd64` + `linux/arm64` images and pushes them to:
-
-```text
-ghcr.io/nickwebcouk/oppidum
-```
-
-Tags: `latest` (default branch), branch name, `v*` tag / semver tags, and `sha-<short>` for every commit. Docs-only changes (`README.md`, `docs/**`, `deploy/**`, `.env.example`, etc.) are skipped via `paths-ignore` so they don't trigger a new image build. It uses the built-in `GITHUB_TOKEN`, so no extra secrets are needed; the workflow requests `packages: write`.
-
-- If the repository is public, make the package public in the GitHub repo's package settings so the server can pull without logging in.
-- If the package is private, run `docker login ghcr.io` on the server with a token that has `read:packages`.
-
 ```bash
 sudo mkdir -p /opt/oppidum /data/oppidum
 sudo chown 1000:1000 /data/oppidum
@@ -35,12 +24,6 @@ curl -fsSLO https://raw.githubusercontent.com/nickwebcouk/oppidum/main/deploy/do
 curl -fsSLO https://raw.githubusercontent.com/nickwebcouk/oppidum/main/.env.example
 mv .env.example .env
 chmod 600 .env
-```
-
-`docker-compose.yml` already defaults to the published image `ghcr.io/nickwebcouk/oppidum:latest` (the compose `image:` field is the source of truth):
-
-```yaml
-image: ghcr.io/nickwebcouk/oppidum:latest
 ```
 
 Then edit `.env` with your public URL:
@@ -121,13 +104,13 @@ docker compose exec -e ADMIN_NEW_PASSWORD='a-new-long-password' oppidum node_mod
 
 ## Immich photo albums (Big Screen Photos widget)
 
-Admin → Displays → Photo albums connects an Immich server URL + API key. Oppidum calls only these Immich endpoints:
+Admin → Displays → Photo albums connects an Immich server URL + API key. Before connecting it, create an album in Immich and add photos to it — the widget slideshow cycles through the selected album, and an empty album will show nothing. Oppidum calls only these Immich endpoints:
 
 - `GET /api/albums` and `GET /api/albums/:id` — requires **`album.read`**
 - `POST /api/search/metadata` (filtered by `albumIds`) — requires **`asset.read`**. Immich v4 no longer returns album assets from `GET /api/albums/:id`, so Oppidum uses metadata search to list the photos in the selected album.
 - `GET /api/assets/:id/thumbnail?size=preview` — requires **`asset.view`**
 
-Create the key in Immich → Account settings → API keys with **`album.read`**, **`asset.read`** and **`asset.view`**. Do not substitute `asset.read` for `asset.view`: Immich treats viewing thumbnails as a separate permission (`asset.read` is for metadata, `asset.download` is for originals). `user.read` is not required by Oppidum. If the key lacks `asset.read`, the album list loads but listing photos fails with a permission error; if it lacks `asset.view`, thumbnails fail and the widget/cache reports an Immich permission error.
+Create the key in Immich → Account settings → API keys with **`album.read`**, **`asset.read`** and **`asset.view`**. Do not substitute `asset.read` for `asset.view`: Immich v4 requires **`asset.view`** as an extra permission for thumbnails even if `asset.read` is granted (`asset.read` is for metadata, `asset.download` is for originals). `user.read` is not required by Oppidum. If the key lacks `asset.read`, the album list loads but listing photos fails with a permission error; if it lacks `asset.view`, thumbnails fail and the widget/cache reports an Immich permission error.
 
 ## Security notes
 

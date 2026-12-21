@@ -27,6 +27,8 @@ services:
     image: ghcr.io/nickwebcouk/oppidum:latest
     container_name: oppidum
     restart: unless-stopped
+    # Rootless Docker: uncomment to run as UID/GID 0 inside the container so /data/oppidum is writable. This is container root mapped into your user namespace, not host root.
+    # user: "0:0"
     env_file:
       - .env
     ports:
@@ -49,6 +51,8 @@ LOG_LEVEL=warn
 ```
 
 Edit the defaults: use `127.0.0.1:6774:6774` for local machine access only or `0.0.0.0:6774:6774` for network-wide access. Also set `APP_URL` in `.env` to your instance URL.
+
+> Running rootless Docker? Uncomment `user: "0:0"` in `docker-compose.yml` so the container can write to `/data/oppidum` — this maps container root (UID/GID 0) into your user namespace, not host root.
 
 Then run `docker compose up -d`, head to `http://<IP>:6774`, and follow the instructions.
 
@@ -152,7 +156,7 @@ You can also publish secret read-only ICS links scoped to one member's view for 
 
 The display gets a read-only token scoped to one view (household, or one adult). The Immich key stays on the server, the display runs in a sandboxed iframe, and revoking the display in admin stops it immediately.
 
-To use the Photos widget, connect your Immich server under **Admin → Displays → Photo albums**. Create the API key in Immich with `album.read`, `asset.read` and `asset.view` — Immich v4 lists album photos through metadata search (`asset.read`) and needs `asset.view` separately for thumbnails. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#immich-photo-albums-big-screen-photos-widget) for the endpoint-by-endpoint details.
+To use the Photos widget, connect your Immich server under **Admin → Displays → Photo albums**. You'll need an Immich album with photos added to it first — the widget slideshow cycles through the chosen album. Create the API key in Immich with `album.read`, `asset.read` and `asset.view` — Immich v4 lists album photos through metadata search (`asset.read`) and requires `asset.view` as an extra permission for thumbnails. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#immich-photo-albums-big-screen-photos-widget) for the endpoint-by-endpoint details.
 
 ---
 
