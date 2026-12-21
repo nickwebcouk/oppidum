@@ -14,9 +14,11 @@ Port **6774** on loopback (`127.0.0.1:6774:6774`). Put an HTTPS reverse proxy (C
 Oppidum is deployed from a prebuilt image; building from source on the server is not required.
 
 ```bash
+# /data/oppidum holds app data; the container's node user (UID 1000) needs to write it.
 sudo mkdir -p /opt/oppidum /data/oppidum
 sudo chown 1000:1000 /data/oppidum
-sudo install -d -o "$(id -u)" -g "$(id -g)" /opt/oppidum
+# Make the compose directory writable by your normal user instead of root.
+sudo chown "$(id -u):$(id -g)" /opt/oppidum
 
 cd /opt/oppidum
 # grab the example compose file and env, or copy them from a source checkout
