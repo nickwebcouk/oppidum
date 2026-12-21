@@ -10,6 +10,51 @@ Self-hosted · one Docker container · SQLite · installable PWA · invites, not
 
 ![Oppidum's Today page on a laptop, with events, tasks and lists for a made-up family](docs/images/today-desktop.png)
 
+## 🤖 AI Disclosure
+
+> [!NOTE]
+> This project was pair-programmed with an AI. It provided the speed, confidence, and intricate knowledge of various web technologies; I provided the prompts, the debugging, and the panic when things didn't work or look right.
+
+## 🚀 Quick Setup via docker compose
+
+Copy `deploy/docker-compose.yml` and `.env.example` (save it as `.env`) from this repo:
+
+`docker-compose.yml`:
+
+```yaml
+services:
+  oppidum:
+    image: ghcr.io/your-org/oppidum:latest
+    container_name: oppidum
+    restart: unless-stopped
+    env_file:
+      - .env
+    ports:
+      - "127.0.0.1:6774:6774"
+    volumes:
+      - /data/oppidum:/data
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    pids_limit: 256
+```
+
+`.env`:
+
+```dotenv
+APP_URL=https://oppidum.example.com
+CALDAV_SYNC_INTERVAL_MS=60000
+LOG_LEVEL=warn
+```
+
+Edit the defaults: replace `your-org` with the published image owner, and use `127.0.0.1:6774:6774` for local machine access only or `0.0.0.0:6774:6774` for network-wide access. Also set `APP_URL` in `.env` to your instance URL.
+
+Then run `docker compose up -d`, head to `http://<IP>:6774`, and follow the instructions.
+
+> [!WARNING]
+> Prior to a live deployment, please consider this local-network only with suitable firewall rules in place, or if external access is required, use [Tailscale Services](https://tailscale.com/kb/1552/tailscale-services).
+
 ---
 
 ## Tickets, but make it "put the bins out"
@@ -186,6 +231,17 @@ Full deployment notes: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 - Reminders fire while the server is running; Web Push needs HTTPS, and on iOS 16.4+ an installed Home Screen app.
 - Photos widget supports Immich only so far; Google Photos / iCloud Photos aren't implemented.
 - No native mobile apps yet (the API is ready for them), and no email/SMTP notifications.
+
+---
+
+## Contributing
+
+Contributions are welcome from both humans and AIs working with humans — once a human has verified the issue and confirmed it is worth doing.
+
+- **Open an issue first.** Describe the problem or idea, steps to reproduce (for bugs), expected vs actual behaviour, and your environment (Oppidum version/commit from `/api/version`, deployment method, browser/device for UI issues).
+- **Humans verify the issue.** A human should confirm the bug or approve the proposed change before implementation starts, and review AI-assisted work before it is merged.
+- **Disclose AI assistance.** If an AI helped write the issue, code, tests or docs, say so and name the tool/model used. The human submitting the change remains responsible for verifying it.
+- **Keep pull requests focused.** Link the issue, explain what changed and why, include tests or typecheck results (`npm run typecheck`, `npm test`), and add screenshots for UI changes. Please don't include secrets, real family data or instance backups.
 
 ---
 

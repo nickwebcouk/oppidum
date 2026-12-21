@@ -5,6 +5,8 @@ services:
   oppidum:
     # Set this to your published GHCR image, or override it with OPPIDUM_IMAGE in .env.
     image: ${OPPIDUM_IMAGE:-ghcr.io/your-org/oppidum:latest}
+    # Rootless Docker: uncomment to map container root to your host user so /data is writable.
+    # user: "0:0"
     container_name: oppidum
     restart: unless-stopped
     env_file:

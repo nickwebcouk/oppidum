@@ -19,7 +19,7 @@ The included GitHub Actions workflow (`.github/workflows/docker-publish.yml`) ru
 ghcr.io/<owner>/<repo>
 ```
 
-Tags: `latest` (default branch), branch name, `v*` tag / semver tags, and `sha-<short>` for every commit. It uses the built-in `GITHUB_TOKEN`, so no extra secrets are needed; the workflow requests `packages: write`.
+Tags: `latest` (default branch), branch name, `v*` tag / semver tags, and `sha-<short>` for every commit. Docs-only changes (`README.md`, `docs/**`, `deploy/**`, `.env.example`, etc.) are skipped via `paths-ignore` so they don't trigger a new image build. It uses the built-in `GITHUB_TOKEN`, so no extra secrets are needed; the workflow requests `packages: write`.
 
 - If the repository is public, make the package public in the GitHub repo's package settings so the server can pull without logging in.
 - If the package is private, run `docker login ghcr.io` on the server with a token that has `read:packages`.
@@ -65,6 +65,21 @@ docker compose up -d
 ```
 
 The `/api/version` endpoint reports the deployed commit.
+
+### Rootless Docker
+
+Rootless Docker maps the container's `root` user to your host user, while the image's default `node` user (UID 1000) maps to an unprivileged subuid. That subuid cannot write a host directory owned by you, so startup fails with `EACCES: permission denied, mkdir '/data/uploads'`.
+
+If you run Docker in rootless mode, add `user: "0:0"` to the `oppidum` service in `docker-compose.yml`. This is container root mapped into your own user namespace — not host root — and makes `/data/oppidum` writable:
+
+```yaml
+services:
+  oppidum:
+    image: ghcr.io/<owner>/oppidum:latest
+    user: "0:0"
+```
+
+Alternatively, keep the default `node` user and `chown` `/data/oppidum` to the host subuid mapped to container UID 1000 (visible with `docker compose run --rm --entrypoint id oppidum` plus `/etc/subuid`). The `user: "0:0"` line is simpler for rootless hosts.
 
 ### HTTPS reverse proxy
 
