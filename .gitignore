@@ -1,0 +1,16 @@
+node_modules/
+dist/
+.DS_Store
+.env
+.env.*
+!.env.example
+.opencode-tmp/
+.opencode/
+.impeccable/
+AGENTS.md
+data/
+*.log
+coverage/
+playwright-report/
+test-results/
+.demo-data/

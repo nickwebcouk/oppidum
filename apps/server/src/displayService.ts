@@ -1,0 +1,659 @@
+import crypto from 'node:crypto';
+import * as rruleNs from 'rrule';
+const { rrulestr } = ((rruleNs as any).default ?? rruleNs) as typeof import('rrule');
+import {
+  BOARD_ROTATION_DEFAULT_SECONDS,
+  BOARD_ROTATION_MAX_SECONDS,
+  BOARD_ROTATION_MIN_SECONDS,
+  canSee,
+  computeDaylight,
+  defaultBoardConfig,
+  defaultDisplayRotation,
+  newId,
+  normalizeBoardConfig,
+  normalizeBoardOrientation,
+  type BoardConfig,
+  type BoardOrientation,
+  type DaylightInfo,
+  type DisplayRotation,
+  type DisplayTokenRecord,
+  type SolarDay,
+  type WeatherInfo,
+} from '@oppidum/shared';
+import { CORE_DISPLAY_ID, CORE_DISPLAY_NAME } from './displayApp.ts';
+import { currentSeq, decodeRow, getEntity, getSetting, qAll, qGet, qRun, toClientRecord, transaction } from './db.ts';
+import { HttpError, badRequest, notFound } from './errors.ts';
+import { publicMember } from './auth.ts';
+import { fetchSolarTimes, fetchWeather } from './weather.ts';
+import { buildDisplayPhotoAlbums } from './photoService.ts';
+import { resolveWeatherLocation } from './locationService.ts';
+import { decryptSecret, encryptSecret, hashToken, nowIso, randomToken } from './util.ts';
+
+const PAIR_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const PAIRING_TTL_MS = 10 * 60_000;
+
+function pairingCode(): string {
+  const bytes = crypto.randomBytes(8);
+  let raw = '';
+  for (let i = 0; i < 8; i++) raw += PAIR_CODE_ALPHABET[bytes[i]! % PAIR_CODE_ALPHABET.length];
+  return `${raw.slice(0, 4)}-${raw.slice(4)}`;
+}
+
+function cleanExpiredPairings(): void {
+  qRun("DELETE FROM display_pairings WHERE expires_at <= ? OR status = 'claimed'", nowIso());
+}
+
+export function startDisplayPairing(deviceName?: string) {
+  cleanExpiredPairings();
+  const id = newId();
+  const code = pairingCode();
+  const pollToken = randomToken(32);
+  const ts = nowIso();
+  const expiresAt = new Date(Date.now() + PAIRING_TTL_MS).toISOString();
+  qRun(
+    `INSERT INTO display_pairings (id, code, poll_token_hash, addon_id, name, status, view_member_id, issued_token_enc, expires_at, created_at)
+     VALUES (?, ?, ?, ?, ?, 'pending', NULL, NULL, ?, ?)`,
+    id,
+    code,
+    hashToken(pollToken),
+    CORE_DISPLAY_ID,
+    (deviceName || '').trim().slice(0, 80) || null,
+    expiresAt,
+    ts,
+  );
+  return { pairing_id: id, code, poll_token: pollToken, expires_at: expiresAt };
+}
+
+export function pollDisplayPairing(pairingId: string, pollToken: string) {
+  const row = qGet<any>('SELECT * FROM display_pairings WHERE id = ?', pairingId);
+  if (!row || !pollToken || hashToken(pollToken) !== row.poll_token_hash) {
+    throw new HttpError(404, 'PAIRING_NOT_FOUND', 'This pairing request is no longer valid. Reload the display to get a new code.');
+  }
+  if (new Date(row.expires_at).getTime() <= Date.now()) {
+    qRun('DELETE FROM display_pairings WHERE id = ?', row.id);
+    throw new HttpError(410, 'PAIRING_EXPIRED', 'The pairing code expired. Reload the display to get a new code.');
+  }
+  if (row.status === 'pending') {
+    return { status: 'pending' as const, expires_at: row.expires_at };
+  }
+  if (row.status === 'approved' && row.issued_token_enc) {
+    const token = decryptSecret(row.issued_token_enc);
+    qRun("UPDATE display_pairings SET status = 'claimed', issued_token_enc = NULL, claimed_at = ? WHERE id = ?", nowIso(), row.id);
+    return {
+      status: 'approved' as const,
+      token,
+      display: { id: row.id, name: row.name, view_member_id: row.view_member_id || null },
+    };
+  }
+  throw new HttpError(410, 'PAIRING_CLAIMED', 'This display was already paired. Reload to start again.');
+}
+
+export function listDisplayPairings() {
+  cleanExpiredPairings();
+  const rows = qAll<any>(
+    `SELECT p.id, p.code, p.name, p.status, p.view_member_id, p.expires_at, p.created_at, p.approved_at,
+            m.name AS view_member_name
+     FROM display_pairings p
+     LEFT JOIN members m ON m.id = p.view_member_id
+     WHERE p.addon_id = ? AND p.status IN ('pending', 'approved')
+     ORDER BY p.created_at DESC LIMIT 100`,
+    CORE_DISPLAY_ID,
+  );
+  return rows.map((r) => ({
+    id: r.id,
+    code: r.code,
+    name: r.name || null,
+    status: r.status,
+    view_member_id: r.view_member_id || null,
+    view_member_name: r.view_member_name || null,
+    expires_at: r.expires_at,
+    created_at: r.created_at,
+    approved_at: r.approved_at || null,
+  }));
+}
+
+export function approveDisplayPairing(pairingId: string, input: { name?: string; view_member_id?: string | null }) {
+  const row = qGet<any>('SELECT * FROM display_pairings WHERE id = ?', pairingId);
+  if (!row) throw notFound('Pairing request not found.');
+  if (row.status !== 'pending') throw badRequest('That pairing request was already handled.');
+  if (new Date(row.expires_at).getTime() <= Date.now()) {
+    qRun('DELETE FROM display_pairings WHERE id = ?', row.id);
+    throw new HttpError(410, 'PAIRING_EXPIRED', 'That pairing code expired. Ask the display for a new code.');
+  }
+  let viewMember: any = null;
+  if (input.view_member_id) {
+    viewMember = getEntity('member', input.view_member_id);
+    if (!viewMember || viewMember.deleted_at || !viewMember.active || viewMember.kind !== 'adult') {
+      throw badRequest('Choose an active adult member for this display’s view.');
+    }
+  }
+  const name = (input.name || row.name || CORE_DISPLAY_NAME).trim().slice(0, 80) || `${CORE_DISPLAY_NAME} display`;
+  const token = `opp_disp_${randomToken(32)}`;
+  const tokenId = newId();
+  const ts = nowIso();
+  qRun(
+    `INSERT INTO display_tokens (id, addon_id, name, view_member_id, token_prefix, token_hash, created_at, last_seen_at, revoked_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, NULL, NULL)`,
+    tokenId,
+    CORE_DISPLAY_ID,
+    name,
+    viewMember?.id || null,
+    token.slice(0, 12),
+    hashToken(token),
+    ts,
+  );
+  qRun(
+    "UPDATE display_pairings SET status = 'approved', name = ?, view_member_id = ?, issued_token_enc = ?, approved_at = ? WHERE id = ?",
+    name,
+    viewMember?.id || null,
+    encryptSecret(token),
+    ts,
+    row.id,
+  );
+  return {
+    display: {
+      id: tokenId,
+      name,
+      view_member_id: viewMember?.id || null,
+      view_member_name: viewMember?.name || null,
+      token_prefix: token.slice(0, 12),
+      created_at: ts,
+      last_seen_at: null,
+      revoked_at: null,
+    },
+  };
+}
+
+export function denyDisplayPairing(pairingId: string): { ok: true } {
+  const row = qGet<any>('SELECT id FROM display_pairings WHERE id = ?', pairingId);
+  if (!row) throw notFound('Pairing request not found.');
+  qRun('DELETE FROM display_pairings WHERE id = ?', row.id);
+  return { ok: true };
+}
+
+export function listDisplayTokens(): DisplayTokenRecord[] {
+  const rows = qAll<any>(
+    `SELECT d.*, m.name AS view_member_name
+     FROM display_tokens d
+     LEFT JOIN members m ON m.id = d.view_member_id
+     WHERE d.addon_id = ?
+     ORDER BY d.created_at DESC LIMIT 100`,
+    CORE_DISPLAY_ID,
+  );
+  return rows.map((r) => ({
+    id: r.id,
+    name: r.name,
+    view_member_id: r.view_member_id || null,
+    view_member_name: r.view_member_name || null,
+    token_prefix: r.token_prefix,
+    created_at: r.created_at,
+    last_seen_at: r.last_seen_at || null,
+    revoked_at: r.revoked_at || null,
+    board_customized: !!r.board_config,
+    board_name: getDisplayBoard(r).name || null,
+  }));
+}
+
+export interface DisplayBoardEntry {
+  id: string;
+  name: string;
+  config: BoardConfig;
+  updated_at: string;
+}
+
+export interface DisplayBoardLibrary {
+  boards: DisplayBoardEntry[];
+  rotation: DisplayRotation;
+  orientation: BoardOrientation;
+}
+
+export function normalizeDisplayBoard(input: unknown, orientation: unknown = 'landscape'): BoardConfig {
+  try {
+    return normalizeBoardConfig(input, orientation);
+  } catch (err) {
+    throw badRequest(err instanceof Error ? err.message : 'That board configuration is invalid.', 'BOARD_INVALID');
+  }
+}
+
+function legacyOrientationFromConfig(configText: string | null | undefined): BoardOrientation | null {
+  if (!configText) return null;
+  try {
+    const raw = JSON.parse(configText);
+    if (raw && (raw.orientation === 'portrait' || raw.orientation === 'landscape')) return raw.orientation;
+  } catch {
+    /* ignore */
+  }
+  return null;
+}
+
+/** Orientation is per display; fall back to legacy board configs for migrated data. */
+export function displayOrientationForRow(row: any): BoardOrientation {
+  if (row && (row.orientation === 'portrait' || row.orientation === 'landscape')) return row.orientation;
+  if (row && typeof row.id === 'string') {
+    const boardRow = qGet<any>('SELECT config FROM display_boards WHERE display_id = ? ORDER BY sort ASC, created_at ASC LIMIT 1', row.id);
+    const fromBoard = legacyOrientationFromConfig(boardRow?.config);
+    if (fromBoard) return fromBoard;
+  }
+  return legacyOrientationFromConfig(row?.board_config) || 'landscape';
+}
+
+function parseOrientationInput(value: unknown, fallback: BoardOrientation): BoardOrientation {
+  if (value === undefined || value === null) return fallback;
+  if (value === 'landscape' || value === 'portrait') return value;
+  throw badRequest('Orientation must be landscape or portrait.', 'BOARD_INVALID');
+}
+
+function legacyBoardFromRow(row: { board_config?: string | null } | null | undefined, orientation: BoardOrientation): BoardConfig {
+  if (row?.board_config) {
+    try {
+      return normalizeDisplayBoard(JSON.parse(row.board_config), orientation);
+    } catch {
+      /* fall through to default */
+    }
+  }
+  return defaultBoardConfig(orientation);
+}
+
+function withName(config: BoardConfig, nameInput: unknown, fallback: string, orientation: BoardOrientation): { name: string; config: BoardConfig } {
+  const raw = typeof nameInput === 'string' ? nameInput.trim().slice(0, 60) : '';
+  const name = raw || (config.name || '').trim().slice(0, 60) || fallback;
+  return { name, config: normalizeDisplayBoard({ ...config, name }, orientation) };
+}
+
+function queryDisplayBoards(displayId: string, orientation: BoardOrientation): DisplayBoardEntry[] {
+  const rows = qAll<any>('SELECT id, name, config, updated_at FROM display_boards WHERE display_id = ? ORDER BY sort ASC, created_at ASC', displayId);
+  return rows.map((r) => {
+    let config = defaultBoardConfig(orientation);
+    try {
+      config = normalizeDisplayBoard(JSON.parse(r.config), orientation);
+    } catch {
+      /* default */
+    }
+    const named = withName(config, r.name, 'Board', orientation);
+    return { id: r.id, name: named.name, config: named.config, updated_at: r.updated_at };
+  });
+}
+
+function ensureDisplayBoards(row: any, orientation: BoardOrientation): DisplayBoardEntry[] {
+  const existing = queryDisplayBoards(row.id, orientation);
+  if (existing.length > 0) return existing;
+  const legacy = legacyBoardFromRow(row, orientation);
+  const named = withName(legacy, legacy.name, 'Family board', orientation);
+  const id = newId();
+  const ts = nowIso();
+  qRun(
+    'INSERT INTO display_boards (id, display_id, name, config, sort, created_at, updated_at) VALUES (?, ?, ?, ?, 1, ?, ?)',
+    id,
+    row.id,
+    named.name,
+    JSON.stringify(named.config),
+    ts,
+    ts,
+  );
+  return [{ id, name: named.name, config: named.config, updated_at: ts }];
+}
+
+function parseStoredRotation(rawText: string | null | undefined, validIds: string[]): DisplayRotation {
+  if (!rawText) return { ...defaultDisplayRotation(), board_ids: [...validIds] };
+  try {
+    const raw = JSON.parse(rawText);
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { ...defaultDisplayRotation(), board_ids: [...validIds] };
+    const n = Number(raw.interval_seconds);
+    const interval = Number.isFinite(n) ? Math.min(BOARD_ROTATION_MAX_SECONDS, Math.max(BOARD_ROTATION_MIN_SECONDS, Math.round(n))) : BOARD_ROTATION_DEFAULT_SECONDS;
+    const ids = Array.isArray(raw.board_ids)
+      ? [...new Set<string>((raw.board_ids as unknown[]).filter((id: unknown): id is string => typeof id === 'string' && validIds.includes(id)))]
+      : [...validIds];
+    return { enabled: raw.enabled === true, interval_seconds: interval, board_ids: ids };
+  } catch {
+    return { ...defaultDisplayRotation(), board_ids: [...validIds] };
+  }
+}
+
+function validateRotationInput(input: unknown, validIds: string[]): DisplayRotation {
+  if (input === undefined || input === null) return { ...defaultDisplayRotation(), board_ids: [...validIds] };
+  if (typeof input !== 'object' || Array.isArray(input)) throw badRequest('Rotation settings are invalid.', 'BOARD_INVALID');
+  const raw = input as Record<string, any>;
+  const enabled = raw.enabled === true;
+  let interval = BOARD_ROTATION_DEFAULT_SECONDS;
+  if (raw.interval_seconds !== undefined) {
+    const n = Number(raw.interval_seconds);
+    if (!Number.isFinite(n) || Math.round(n) !== n || n < BOARD_ROTATION_MIN_SECONDS || n > BOARD_ROTATION_MAX_SECONDS) {
+      throw badRequest(`Rotation interval must be between ${BOARD_ROTATION_MIN_SECONDS} and ${BOARD_ROTATION_MAX_SECONDS} seconds.`, 'BOARD_INVALID');
+    }
+    interval = n;
+  }
+  let ids: string[];
+  if (raw.board_ids === undefined) {
+    ids = [...validIds];
+  } else {
+    if (!Array.isArray(raw.board_ids)) throw badRequest('Rotation boards must be a list.', 'BOARD_INVALID');
+    ids = [];
+    for (const value of raw.board_ids) {
+      if (typeof value !== 'string') throw badRequest('Rotation boards must be board ids.', 'BOARD_INVALID');
+      if (!validIds.includes(value)) throw badRequest('Rotation refers to a board that does not exist.', 'BOARD_INVALID');
+      if (!ids.includes(value)) ids.push(value);
+    }
+  }
+  return { enabled, interval_seconds: interval, board_ids: ids };
+}
+
+/** Primary/first board for legacy endpoints and display list metadata. */
+export function getDisplayBoard(row: any): BoardConfig {
+  const orientation = displayOrientationForRow(row);
+  if (row && typeof row.id === 'string') {
+    const boards = queryDisplayBoards(row.id, orientation);
+    if (boards.length > 0) return boards[0]!.config;
+  }
+  return legacyBoardFromRow(row, orientation);
+}
+
+export function getDisplayBoardLibrary(row: any, orientationOverride?: BoardOrientation): DisplayBoardLibrary {
+  const orientation = orientationOverride || displayOrientationForRow(row);
+  const boards = ensureDisplayBoards(row, orientation);
+  const validIds = boards.map((b) => b.id);
+  const rotation = parseStoredRotation(row.board_rotation, validIds);
+  return { boards, rotation, orientation };
+}
+
+function resolveBoardsForSnapshot(row: any, boardOverride?: unknown, orientationInput?: BoardOrientation): { board: BoardConfig; orientation: BoardOrientation; rotation: { enabled: boolean; interval_seconds: number; boards: BoardConfig[] } } {
+  const orientation = orientationInput || displayOrientationForRow(row);
+  if (boardOverride !== undefined) {
+    return {
+      board: normalizeDisplayBoard(boardOverride, orientation),
+      orientation,
+      rotation: { enabled: false, interval_seconds: BOARD_ROTATION_DEFAULT_SECONDS, boards: [] },
+    };
+  }
+  const library = getDisplayBoardLibrary(row, orientation);
+  const selectedConfigs = library.rotation.board_ids
+    .map((id) => library.boards.find((b) => b.id === id))
+    .filter((b): b is DisplayBoardEntry => !!b)
+    .map((b) => b.config);
+  const interval = library.rotation.interval_seconds || BOARD_ROTATION_DEFAULT_SECONDS;
+  if (library.rotation.enabled && selectedConfigs.length >= 2) {
+    const index = Math.floor(Date.now() / (interval * 1000)) % selectedConfigs.length;
+    return {
+      board: selectedConfigs[index]!,
+      orientation,
+      rotation: { enabled: true, interval_seconds: interval, boards: selectedConfigs },
+    };
+  }
+  if (library.rotation.enabled && selectedConfigs.length === 1) {
+    return { board: selectedConfigs[0]!, orientation, rotation: { enabled: false, interval_seconds: interval, boards: [] } };
+  }
+  return { board: library.boards[0]?.config || defaultBoardConfig(orientation), orientation, rotation: { enabled: false, interval_seconds: interval, boards: [] } };
+}
+
+/** Legacy single-board save (updates the first/primary board). */
+export function saveDisplayBoard(displayId: string, input: unknown): BoardConfig {
+  const row = qGet<any>('SELECT * FROM display_tokens WHERE id = ?', displayId);
+  if (!row) throw notFound('Display not found.');
+  if (row.revoked_at) throw badRequest('Revoked displays cannot be edited.');
+  const orientation = displayOrientationForRow(row);
+  const boards = ensureDisplayBoards(row, orientation);
+  const primary = boards[0]!;
+  const board = normalizeDisplayBoard(input, orientation);
+  const named = withName(board, board.name, primary.name || 'Board', orientation);
+  const ts = nowIso();
+  qRun('UPDATE display_boards SET name = ?, config = ?, updated_at = ? WHERE id = ? AND display_id = ?', named.name, JSON.stringify(named.config), ts, primary.id, displayId);
+  qRun('UPDATE display_tokens SET board_config = ? WHERE id = ?', JSON.stringify(named.config), displayId);
+  return named.config;
+}
+
+export function saveDisplayBoardLibrary(
+  displayId: string,
+  input: unknown,
+): { boards: DisplayBoardEntry[]; rotation: DisplayRotation; orientation: BoardOrientation; board: BoardConfig; board_customized: boolean } {
+  const row = qGet<any>('SELECT * FROM display_tokens WHERE id = ?', displayId);
+  if (!row) throw notFound('Display not found.');
+  if (row.revoked_at) throw badRequest('Revoked displays cannot be edited.');
+  const raw = input && typeof input === 'object' && !Array.isArray(input) ? (input as Record<string, any>) : {};
+  if (!Array.isArray(raw.boards) || raw.boards.length === 0) throw badRequest('A display needs at least one board.', 'BOARD_INVALID');
+  if (raw.boards.length > 12) throw badRequest('A display can hold at most 12 boards.', 'BOARD_INVALID');
+  const currentOrientation = displayOrientationForRow(row);
+  const orientation = parseOrientationInput(raw.orientation, currentOrientation);
+  const existingIds = new Set(qAll<any>('SELECT id FROM display_boards WHERE display_id = ?', displayId).map((r) => r.id));
+  const boards: Array<{ id: string; name: string; config: BoardConfig }> = [];
+  const seen = new Set<string>();
+  for (const [index, item] of raw.boards.entries()) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) throw badRequest(`Board ${index + 1} is invalid.`, 'BOARD_INVALID');
+    const entry = item as Record<string, any>;
+    let id = typeof entry.id === 'string' ? entry.id.trim() : '';
+    if (id) {
+      if (!/^[A-Za-z0-9_-]{1,80}$/.test(id)) throw badRequest(`Board ${index + 1} has an invalid id.`, 'BOARD_INVALID');
+      if (seen.has(id)) throw badRequest('Board ids must be unique.', 'BOARD_INVALID');
+      if (!existingIds.has(id)) {
+        const other = qGet<any>('SELECT display_id FROM display_boards WHERE id = ?', id);
+        if (other && other.display_id !== displayId) throw badRequest('That board id is already in use.', 'BOARD_INVALID');
+      }
+    } else {
+      id = newId();
+    }
+    seen.add(id);
+    let config: BoardConfig;
+    try {
+      config = normalizeBoardConfig(entry.config, orientation);
+    } catch (err) {
+      throw badRequest(`Board ${index + 1}: ${err instanceof Error ? err.message : 'invalid configuration.'}`, 'BOARD_INVALID');
+    }
+    const named = withName(config, entry.name, `Board ${index + 1}`, orientation);
+    boards.push({ id, name: named.name, config: named.config });
+  }
+  const rotation = validateRotationInput(raw.rotation, boards.map((b) => b.id));
+  const ts = nowIso();
+  transaction(() => {
+    for (const oldId of existingIds) {
+      if (!seen.has(oldId)) qRun('DELETE FROM display_boards WHERE id = ? AND display_id = ?', oldId, displayId);
+    }
+    boards.forEach((b, index) => {
+      const exists = qGet<any>('SELECT id FROM display_boards WHERE id = ? AND display_id = ?', b.id, displayId);
+      if (exists) {
+        qRun('UPDATE display_boards SET name = ?, config = ?, sort = ?, updated_at = ? WHERE id = ? AND display_id = ?', b.name, JSON.stringify(b.config), index + 1, ts, b.id, displayId);
+      } else {
+        qRun('INSERT INTO display_boards (id, display_id, name, config, sort, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)', b.id, displayId, b.name, JSON.stringify(b.config), index + 1, ts, ts);
+      }
+    });
+    qRun('UPDATE display_tokens SET board_config = ?, board_rotation = ?, orientation = ? WHERE id = ?', JSON.stringify(boards[0]!.config), JSON.stringify(rotation), orientation, displayId);
+  });
+  return {
+    boards: boards.map((b) => ({ ...b, updated_at: ts })),
+    rotation,
+    orientation,
+    board: boards[0]!.config,
+    board_customized: true,
+  };
+}
+
+export function revokeDisplayToken(id: string): { ok: true } {
+  const row = qGet<any>('SELECT id FROM display_tokens WHERE id = ?', id);
+  if (!row) throw notFound('Display not found.');
+  qRun('UPDATE display_tokens SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL', nowIso(), id);
+  return { ok: true };
+}
+
+export interface DisplayAuthContext {
+  token: any;
+  viewMember: any | null;
+}
+
+export function resolveDisplayToken(token: string | null | undefined): DisplayAuthContext | null {
+  if (!token) return null;
+  const row = qGet<any>('SELECT * FROM display_tokens WHERE token_hash = ?', hashToken(token));
+  if (!row || row.revoked_at || row.addon_id !== CORE_DISPLAY_ID) return null;
+  let viewMember: any = null;
+  if (row.view_member_id) {
+    viewMember = getEntity('member', row.view_member_id);
+    if (!viewMember || viewMember.deleted_at || !viewMember.active || viewMember.kind !== 'adult') return null;
+  }
+  const last = row.last_seen_at ? new Date(row.last_seen_at).getTime() : 0;
+  if (Date.now() - last > 60_000) {
+    qRun('UPDATE display_tokens SET last_seen_at = ? WHERE id = ?', nowIso(), row.id);
+  }
+  return { token: row, viewMember };
+}
+
+function icsStamp(d: Date): string {
+  return d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
+}
+
+function eventOccurrencesInWindow(ev: any, from: Date, to: Date): Array<{ start: Date; end: Date }> {
+  const start = new Date(ev.start_at);
+  if (Number.isNaN(start.getTime())) return [];
+  const end = new Date(ev.end_at);
+  const duration = Math.max(0, (Number.isNaN(end.getTime()) ? start.getTime() + 3_600_000 : end.getTime()) - start.getTime());
+  if (!ev.rrule) {
+    const endTime = start.getTime() + duration;
+    if (start.getTime() < to.getTime() && endTime > from.getTime()) return [{ start, end: new Date(endTime) }];
+    return [];
+  }
+  try {
+    const lines = [`DTSTART:${icsStamp(start)}`, `RRULE:${ev.rrule}`];
+    for (const ex of ev.exdates || []) {
+      const d = new Date(ex);
+      if (!Number.isNaN(d.getTime())) lines.push(`EXDATE:${icsStamp(d)}`);
+    }
+    const rule = rrulestr(lines.join('\n'), { dtstart: start });
+    const dates = rule.between(from, to, true);
+    return dates.map((d) => ({ start: d, end: new Date(d.getTime() + duration) }));
+  } catch {
+    return [];
+  }
+}
+
+function displayCanSee(actor: any | null, record: any): boolean {
+  if (actor) return canSee(actor, record.owner_id, record.visibility, record.visible_member_ids || []);
+  return (record.visibility || 'all') === 'all';
+}
+
+export function buildDisplaySnapshot(ctx: DisplayAuthContext, opts: { from?: string; to?: string; board?: unknown; orientation?: BoardOrientation } = {}) {
+  const now = new Date();
+  let from = opts.from ? new Date(opts.from) : new Date(now.getTime() - 12 * 3_600_000);
+  let to = opts.to ? new Date(opts.to) : new Date(now.getTime() + 14 * 86_400_000);
+  if (Number.isNaN(from.getTime())) from = new Date(now.getTime() - 12 * 3_600_000);
+  if (Number.isNaN(to.getTime())) to = new Date(now.getTime() + 14 * 86_400_000);
+  if (to.getTime() <= from.getTime()) to = new Date(from.getTime() + 86_400_000);
+  const MAX_WINDOW_MS = 70 * 86_400_000;
+  if (to.getTime() - from.getTime() > MAX_WINDOW_MS) to = new Date(from.getTime() + MAX_WINDOW_MS);
+  const orientation = normalizeBoardOrientation(opts.orientation ?? displayOrientationForRow(ctx.token));
+  const resolved = resolveBoardsForSnapshot(ctx.token, opts.board, orientation);
+  const board = resolved.board;
+  const actor = ctx.viewMember ? ({ ...ctx.viewMember, role: 'member' } as any) : null;
+  const tz = getSetting<string>('timezone', 'UTC');
+
+  const members = qAll<any>('SELECT * FROM members WHERE deleted_at IS NULL ORDER BY kind DESC, created_at ASC').map((m) => publicMember(m));
+  const statuses = qAll<any>('SELECT * FROM statuses WHERE deleted_at IS NULL ORDER BY sort ASC, created_at ASC').map((r) => toClientRecord('status', decodeRow('status', r)));
+  const categories = qAll<any>('SELECT * FROM categories WHERE deleted_at IS NULL ORDER BY sort ASC, created_at ASC').map((r) => toClientRecord('category', decodeRow('category', r)));
+  const labels = qAll<any>('SELECT * FROM labels WHERE deleted_at IS NULL ORDER BY name COLLATE NOCASE ASC').map((r) => toClientRecord('label', decodeRow('label', r)));
+  const lists = qAll<any>('SELECT * FROM lists WHERE deleted_at IS NULL ORDER BY sort ASC, created_at ASC').map((r) => toClientRecord('list', decodeRow('list', r)));
+  const listItems = qAll<any>('SELECT * FROM list_items WHERE deleted_at IS NULL ORDER BY sort ASC, created_at ASC')
+    .map((r) => toClientRecord('list_item', decodeRow('list_item', r)))
+    .filter((item: any) => lists.some((l: any) => l.id === item.list_id));
+  const calendars = qAll<any>('SELECT id, name, color, kind, sort FROM calendars WHERE deleted_at IS NULL ORDER BY sort ASC, created_at ASC');
+
+  const tasks = qAll<any>('SELECT * FROM tasks WHERE deleted_at IS NULL AND archived = 0 ORDER BY sort_order ASC, created_at ASC')
+    .map((r) => decodeRow('task', r))
+    .filter((t: any) => displayCanSee(actor, t))
+    .map((t: any) => ({
+      id: t.id,
+      title: t.title,
+      status_id: t.status_id,
+      category_id: t.category_id ?? null,
+      priority: t.priority,
+      labels: t.labels || [],
+      assignees: t.assignees || [],
+      owner_id: t.owner_id || null,
+      due_at: t.due_at || null,
+      all_day: !!t.all_day,
+      start_at: t.start_at || null,
+      parent_id: t.parent_id || null,
+      completed_at: t.completed_at || null,
+      sort_order: t.sort_order || 0,
+      created_at: t.created_at,
+      updated_at: t.updated_at,
+    }));
+
+  const events = qAll<any>('SELECT * FROM events WHERE deleted_at IS NULL AND recurrence_id IS NULL ORDER BY start_at ASC LIMIT 5000')
+    .map((r) => decodeRow('event', r))
+    .filter((ev: any) => displayCanSee(actor, ev));
+  const calById = new Map(calendars.map((c: any) => [c.id, c]));
+  const occurrences: any[] = [];
+  outer: for (const ev of events) {
+    const cal = calById.get(ev.calendar_id);
+    for (const occ of eventOccurrencesInWindow(ev, from, to)) {
+      if (occ.start.getTime() > to.getTime() || occ.end.getTime() <= from.getTime()) continue;
+      occurrences.push({
+        event_id: ev.id,
+        calendar_id: ev.calendar_id,
+        calendar_name: cal?.name || 'Calendar',
+        calendar_color: cal?.color || '#0E8F8B',
+        title: ev.title,
+        location: ev.location || '',
+        start_at: occ.start.toISOString(),
+        end_at: occ.end.toISOString(),
+        all_day: !!ev.all_day,
+        tags: ev.tags || [],
+        owner_id: ev.owner_id || null,
+      });
+      if (occurrences.length >= 1200) break outer;
+    }
+  }
+  occurrences.sort((a, b) => new Date(a.start_at).getTime() - new Date(b.start_at).getTime());
+
+  return {
+    server_time: now.toISOString(),
+    cursor: currentSeq(),
+    refresh_seconds: 30,
+    window: { from: from.toISOString(), to: to.toISOString() },
+    household: {
+      name: getSetting<string>('household_name', 'Our household'),
+      timezone: tz,
+    },
+    display: {
+      id: ctx.token.id,
+      name: ctx.token.name,
+      view_member_id: ctx.token.view_member_id || null,
+      view_member_name: ctx.viewMember?.name || null,
+      orientation: resolved.orientation,
+    },
+    members,
+    statuses,
+    categories,
+    labels,
+    lists,
+    list_items: listItems,
+    tasks,
+    calendars,
+    occurrences,
+    board,
+    rotation: resolved.rotation,
+    weather: null as WeatherInfo | null,
+    solar: null as { name: string; days: SolarDay[] } | null,
+    daylight: null as DaylightInfo | null,
+    photo_albums: [] as Awaited<ReturnType<typeof buildDisplayPhotoAlbums>>,
+  };
+}
+
+/** Snapshot plus weather and sunrise/sunset for the view member or household weather location. */
+export async function buildDisplaySnapshotWithWeather(ctx: DisplayAuthContext, opts: { from?: string; to?: string; board?: unknown; orientation?: BoardOrientation } = {}) {
+  const snapshot = buildDisplaySnapshot(ctx, opts);
+  const location = resolveWeatherLocation(ctx.viewMember);
+  if (location) {
+    const [weather, solarDays] = await Promise.all([
+      fetchWeather(location.latitude, location.longitude, location.name),
+      fetchSolarTimes(location.latitude, location.longitude),
+    ]);
+    if (weather) snapshot.weather = weather;
+    if (solarDays && solarDays.length) {
+      snapshot.solar = { name: location.name, days: solarDays };
+      const night = snapshot.board.theme.night;
+      const daylight = computeDaylight(solarDays, Date.now(), {
+        dark_before_sunset_minutes: night.dark_before_sunset_minutes,
+        light_after_sunrise_minutes: night.light_after_sunrise_minutes,
+      });
+      if (daylight) snapshot.daylight = daylight;
+    }
+  }
+  const boards = [snapshot.board, ...(snapshot.rotation?.boards || [])];
+  snapshot.photo_albums = await buildDisplayPhotoAlbums(ctx.token.id, boards);
+  return snapshot;
+}

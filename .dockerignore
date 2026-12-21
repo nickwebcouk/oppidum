@@ -1,0 +1,16 @@
+node_modules
+apps/*/node_modules
+packages/*/node_modules
+apps/web/dist
+.git
+.gitignore
+.opencode
+.opencode-tmp
+.impeccable
+data
+*.log
+screenshots
+test-results
+playwright-report
+.env
+.env.*
