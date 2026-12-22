@@ -18,6 +18,34 @@ Self-hosted · one Docker container · SQLite · installable PWA · invites, not
 > [!NOTE]
 > This project was pair-programmed with an AI. It provided the speed, confidence, and intricate knowledge of various web technologies; I provided the prompts, the debugging, and the panic when things didn't work or look right.
 
+## Why?
+
+I've had a centrally organised family iCal calendar for years — each device syncs to it, and it helps plan a busy life with family. To make it easy, everyone logs in to the same calendar with the same details, and we just add our name at the end if an entry is ambiguous (dentist appointment, doctor appointment, etc.). I also have my own tasks, but I wanted tasks to be assignable to me, as I have a habit of forgetting about things unless they're tagged for me — so I started looking at systems I could use. None fit the bill quite right.
+
+I've been using AI to pair-program for a good few months and thought this might be the perfect time to try the new model of "If you can't find it, build it". So I did. And I think it's pretty good, so I figured why not share it?
+
+Building software for yourself isn't the same as building it for others — so I stripped it back to basics, removed my own way of working to make it generic, then added a way to make it your own.
+
+Some features I'm proud of (all detailed below) include not changing the way you work — it fits around you; you don't have to conform to it.
+
+If you want to start fresh, use the built-in calendar. It even provides read-only iCal links so you can keep a calendar on your phone for a quick glance. Adding and editing is all done via the PWA.
+
+If you already have a calendar set up, just attach it. If it's iCal (or CalDAV), Oppidum will read all the entries, then ask whether to import them into Oppidum (all at once, one at a time, or reject them in bulk so you don't have 400 items looming over you forever). Importing simply adds an Oppidum metadata block to the end of each entry on the original calendar (again, explained further down).
+
+There's support for Google Calendar and Microsoft calendars too, though I haven't had a chance to fully test these routes yet as they require more in-depth integration.
+
+You can add kids so they can be assigned tasks. As it stands, they don't have accounts, so adults still need to mark their tasks as done.
+
+The API is phenomenal. Want to use some or all of this data elsewhere? Fire away! Every action has an endpoint, and you can get all the data you need for custom Home Assistant integrations. API keys can be set per user or for the whole family.
+
+And finally, for those who always wanted one of those expensive digital family calendars — this has it built in! You choose the boards, the widgets, the sizes. Want just the clock, weather and tasks? Fine. Want a full-page calendar? No worries! Want to cycle through images from an Immich album? Oppidum has got your back. Want all three? Big Screen even lets you configure multiple boards and cycle through them automatically.
+
+There's more to explore, including custom themes and automatic day/night mode for the display — just go have a look!
+
+Deploy with Docker (it's two files), or build from source on any always-on computer (a Raspberry Pi Zero 2 W will handle this with ease — and if you hook it up to a display, you also have the family calendar running!).
+
+If you use this, please let me know if it's helpful, and raise any bugs or issues on [GitHub](https://github.com/nickwebcouk/oppidum/issues). There's no tracking or analytics — I have no idea if it's 0 or 1,000 people using it — so feedback really helps me develop!
+
 ## 🚀 Quick Setup via docker compose
 
 Copy `deploy/docker-compose.yml` and `.env.example` (save it as `.env`) from this repo:
