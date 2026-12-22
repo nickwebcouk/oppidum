@@ -116,9 +116,8 @@ const RECOVERY_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 export function generateRecoveryCodes(count = 8): string[] {
   const out: string[] = [];
   for (let i = 0; i < count; i++) {
-    const bytes = crypto.randomBytes(8);
     let raw = '';
-    for (let j = 0; j < 8; j++) raw += RECOVERY_ALPHABET[bytes[j]! % RECOVERY_ALPHABET.length];
+    for (let j = 0; j < 8; j++) raw += RECOVERY_ALPHABET[crypto.randomInt(0, RECOVERY_ALPHABET.length)];
     out.push(`${raw.slice(0, 4)}-${raw.slice(4)}`);
   }
   return out;

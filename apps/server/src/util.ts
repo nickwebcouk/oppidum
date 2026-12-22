@@ -27,6 +27,26 @@ export function hashToken(token: string): string {
   return sha256Hex(token);
 }
 
+/** API keys are stored with a slow hash even though they already have high entropy. */
+export function hashApiKeyToken(token: string): string {
+  const salt = crypto.randomBytes(16);
+  const hash = crypto.scryptSync(token, salt, 32, { N: 16384, r: 8, p: 1 });
+  return `scrypt:${salt.toString('base64url')}:${hash.toString('base64url')}`;
+}
+
+export function verifyApiKeyToken(token: string, stored: string): boolean {
+  if (!stored.startsWith('scrypt:')) return false;
+  const [, saltB64, hashB64] = stored.split(':');
+  if (!saltB64 || !hashB64) return false;
+  try {
+    const expected = Buffer.from(hashB64, 'base64url');
+    const actual = crypto.scryptSync(token, Buffer.from(saltB64, 'base64url'), expected.length, { N: 16384, r: 8, p: 1 });
+    return actual.length === expected.length && crypto.timingSafeEqual(actual, expected);
+  } catch {
+    return false;
+  }
+}
+
 /** Keyed hash for recovery codes so a leaked database/backup alone can't brute-force the 40-bit codes. */
 export function hashRecoveryCode(normalizedCode: string): string {
   return crypto.createHmac('sha256', getMasterKey()).update(normalizedCode).digest('hex');
@@ -40,8 +60,7 @@ const INVITE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 
 export function generateInviteCode(): string {
   let raw = '';
-  const bytes = crypto.randomBytes(8);
-  for (let i = 0; i < 8; i++) raw += INVITE_ALPHABET[bytes[i]! % INVITE_ALPHABET.length];
+  for (let i = 0; i < 8; i++) raw += INVITE_ALPHABET[crypto.randomInt(0, INVITE_ALPHABET.length)];
   return raw;
 }
 
@@ -105,13 +124,23 @@ export function decryptSecret(payload: string): string {
 }
 
 export function slugify(input: string): string {
-  const base = String(input || '')
+  const normalized = String(input || '')
+    .slice(0, 240)
     .normalize('NFKD')
     .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '');
-  return base || 'member';
+    .toLowerCase();
+  const out: string[] = [];
+  let pendingDash = false;
+  for (const ch of normalized) {
+    if ((ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9')) {
+      if (pendingDash && out.length > 0) out.push('-');
+      out.push(ch);
+      pendingDash = false;
+    } else if (out.length > 0) {
+      pendingDash = true;
+    }
+  }
+  return out.join('') || 'member';
 }
 
 export function isValidTimezone(tz: string): boolean {

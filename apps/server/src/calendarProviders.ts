@@ -2,6 +2,8 @@ import { XMLParser } from 'fast-xml-parser';
 import { getValidAccessToken, isOAuthProvider } from './calendarOAuth.ts';
 import { HttpError } from './errors.ts';
 import * as Ics from './ics.ts';
+import { htmlToPlainText } from './htmlText.ts';
+import { sanitizeOutboundUrl } from './urlSafety.ts';
 import { decryptSecret } from './util.ts';
 
 export type CalendarProviderKind = 'caldav' | 'google' | 'microsoft';
@@ -161,7 +163,7 @@ function caldavMakeResourceHref(conn: CalendarConnectionRow, filename: string): 
 
 export async function testCaldav(url: string, username: string, password: string): Promise<{ ok: boolean; message?: string }> {
   try {
-    const res = await fetch(url, {
+    const res = await fetch(sanitizeOutboundUrl(url), {
       method: 'PROPFIND',
       headers: {
         Authorization: 'Basic ' + Buffer.from(`${username}:${password}`).toString('base64'),
@@ -182,7 +184,7 @@ export async function testCaldav(url: string, username: string, password: string
 
 async function caldavListRemoteEvents(conn: CalendarConnectionRow, calendar: any): Promise<Map<string, string>> {
   const baseHref = calendar.href || new URL(conn.url).pathname;
-  const res = await fetch(caldavResolveUrl(conn, baseHref), {
+  const res = await fetch(sanitizeOutboundUrl(caldavResolveUrl(conn, baseHref)), {
     method: 'REPORT',
     headers: {
       Authorization: caldavAuthHeader(conn),
@@ -217,7 +219,7 @@ async function caldavListRemoteEvents(conn: CalendarConnectionRow, calendar: any
 }
 
 async function caldavFetchRemote(conn: CalendarConnectionRow, _calendar: any, href: string): Promise<{ raw: string; etag: string } | null> {
-  const res = await fetch(caldavResolveUrl(conn, href), {
+  const res = await fetch(sanitizeOutboundUrl(caldavResolveUrl(conn, href)), {
     method: 'GET',
     headers: { Authorization: caldavAuthHeader(conn) },
     signal: AbortSignal.timeout(30_000),
@@ -236,7 +238,7 @@ async function caldavPutRemote(input: RemoteEventPutInput): Promise<RemoteEventP
   };
   if (ifNoneMatch) headers['If-None-Match'] = ifNoneMatch;
   else if (ifMatch) headers['If-Match'] = ifMatch;
-  const res = await fetch(caldavResolveUrl(conn, href), {
+  const res = await fetch(sanitizeOutboundUrl(caldavResolveUrl(conn, href)), {
     method: 'PUT',
     headers,
     body: raw,
@@ -249,7 +251,7 @@ async function caldavPutRemote(input: RemoteEventPutInput): Promise<RemoteEventP
 async function caldavDeleteRemote(conn: CalendarConnectionRow, _calendar: any, href: string, etag?: string | null): Promise<{ ok: boolean; status: number }> {
   const headers: Record<string, string> = { Authorization: caldavAuthHeader(conn) };
   if (etag) headers['If-Match'] = etag;
-  const res = await fetch(caldavResolveUrl(conn, href), {
+  const res = await fetch(sanitizeOutboundUrl(caldavResolveUrl(conn, href)), {
     method: 'DELETE',
     headers,
     signal: AbortSignal.timeout(30_000),
@@ -643,19 +645,7 @@ function rruleToGraphRecurrence(rrule: string | null, startAt: string, tz: strin
 }
 
 function simpleHtmlToText(html: string): string {
-  return String(html || '')
-    .replace(/<\s*br\s*\/?>/gi, '\n')
-    .replace(/<\s*\/\s*(p|div|li|tr)\s*>/gi, '\n')
-    .replace(/<\s*li[^>]*>/gi, '- ')
-    .replace(/<[^>]+>/g, '')
-    .replace(/&nbsp;/gi, ' ')
-    .replace(/&amp;/gi, '&')
-    .replace(/&lt;/gi, '<')
-    .replace(/&gt;/gi, '>')
-    .replace(/&quot;/gi, '"')
-    .replace(/&#39;/gi, "'")
-    .replace(/\r\n/g, '\n')
-    .trim();
+  return htmlToPlainText(html).trim();
 }
 
 function graphEventToIcs(ev: any, fallbackTz: string): { raw: string; href: string; etag: string } | null {

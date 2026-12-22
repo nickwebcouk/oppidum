@@ -5,6 +5,7 @@ import { newId } from '@oppidum/shared';
 import { PHOTO_CACHE_DIR } from './config.ts';
 import { qAll, qGet, qRun } from './db.ts';
 import { HttpError, badRequest, notFound } from './errors.ts';
+import { sanitizeOutboundUrl } from './urlSafety.ts';
 import { decryptSecret, encryptSecret, getMasterKey, nowIso } from './util.ts';
 
 const ALBUM_CACHE_TTL_MS = 5 * 60_000;
@@ -102,7 +103,7 @@ async function immichFetch(
   accept = 'application/json',
   init: { method?: string; body?: string } = {},
 ): Promise<Response> {
-  const url = `${source.base_url.replace(/\/+$/, '')}${endpoint}`;
+  const url = sanitizeOutboundUrl(`${source.base_url.replace(/\/+$/, '')}${endpoint}`);
   let apiKey = '';
   try {
     apiKey = decryptSecret(source.api_key_enc);

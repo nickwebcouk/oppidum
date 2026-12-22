@@ -1,4 +1,5 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import fastifyRateLimit from '@fastify/rate-limit';
 import fs from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
@@ -78,6 +79,7 @@ import {
   encryptSecret,
   formatInviteCode,
   generateInviteCode,
+  hashApiKeyToken,
   hashPassword,
   hashRecoveryCode,
   hashToken,
@@ -374,6 +376,9 @@ function createLoginSession(memberId: string, deviceName?: string | null, platfo
 const P = (req: FastifyRequest): Record<string, string> => ((req.params || {}) as Record<string, string>);
 
 export async function registerRoutes(app: FastifyInstance): Promise<void> {
+  // Global baseline rate limit for every route; individual routes can override
+  // via config.rateLimit, and sensitive handlers keep their stricter limits.
+  await app.register(fastifyRateLimit, { global: true, max: 600, timeWindow: 60_000 });
   // The Big Screen board runs in a sandboxed iframe (opaque origin), so its
   // read-only API allows token-authenticated cross-origin requests without
   // cookies. Tokens are scoped read-only and revoked from Admin → Displays.
@@ -415,11 +420,11 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
   // Public: bootstrap, setup, join
   // -------------------------------------------------------------------------
 
-  app.get('/api/version', async () => VERSION);
+  app.get('/api/version', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async () => VERSION);
 
-  app.get('/api/bootstrap', async () => publicBootstrap());
+  app.get('/api/bootstrap', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async () => publicBootstrap());
 
-  app.post('/api/demo/login', async (req, reply) => {
+  app.post('/api/demo/login', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     if (!DEMO_MODE) throw notFound('Not found.');
     requireRate(req, 'demo-login', 120, 10 * 60_000);
     const body = z
@@ -454,18 +459,18 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
   // ---- Display shell, core Big Screen assets and pairing ------------------
   const sendDisplayShell = async (_req: FastifyRequest, reply: FastifyReply) =>
     reply.header('Cache-Control', 'no-cache').header('Content-Type', 'text/html; charset=utf-8').send(DISPLAY_SHELL_HTML);
-  app.get('/display', sendDisplayShell);
-  app.get('/display/', sendDisplayShell);
-  app.get('/display/shell.js', async (_req, reply) =>
+  app.get('/display', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, sendDisplayShell);
+  app.get('/display/', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, sendDisplayShell);
+  app.get('/display/shell.js', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (_req, reply) =>
     reply
       .header('Cache-Control', 'no-cache')
       .header('Content-Type', 'text/javascript; charset=utf-8')
       .send(DISPLAY_SHELL_JS),
   );
 
-  app.get('/display/:slug', sendDisplayShell);
+  app.get('/display/:slug', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, sendDisplayShell);
 
-  app.get('/display/app/*', async (req, reply) => {
+  app.get('/display/app/*', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     const splat = String((req.params as any)['*'] || '');
     const asset = resolveDisplayAsset(splat || 'index.html');
     reply
@@ -476,9 +481,9 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     return reply.send(fs.createReadStream(asset.filePath));
   });
 
-  app.options('/api/display/*', async (_req, reply) => reply.code(204).send());
+  app.options('/api/display/*', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (_req, reply) => reply.code(204).send());
 
-  app.post('/api/display/pair/start', async (req, reply) => {
+  app.post('/api/display/pair/start', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     requireRate(req, 'display-pair-start', 30, 10 * 60_000);
     const body = z
       .object({ addon_id: z.string().optional(), name: z.string().trim().max(80).optional(), slug: z.string().trim().max(80).optional() })
@@ -488,7 +493,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     return startDisplayPairing(body.name, body.slug);
   });
 
-  app.post('/api/display/pair/poll', async (req, reply) => {
+  app.post('/api/display/pair/poll', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     requireRate(req, 'display-pair-poll', 240, 10 * 60_000);
     const body = z.object({ pairing_id: z.string().trim().min(1).max(80), poll_token: z.string().trim().min(1).max(200) }).parse(req.body || {});
     reply.header('Cache-Control', 'no-store');
@@ -507,7 +512,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     return ctx;
   }
 
-  app.get('/api/display/me', async (req, reply) => {
+  app.get('/api/display/me', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     const ctx = displayCtxFromRequest(req, reply);
     if (!ctx) return reply;
     reply.header('Cache-Control', 'no-store');
@@ -530,7 +535,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     };
   });
 
-  app.get('/api/display/snapshot', async (req, reply) => {
+  app.get('/api/display/snapshot', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     const ctx = displayCtxFromRequest(req, reply);
     if (!ctx) return reply;
     const query = req.query as Record<string, unknown>;
@@ -541,7 +546,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     });
   });
 
-  app.get('/api/display/photo/:displayId/:sourceId/:albumId/:assetId', async (req, reply) => {
+  app.get('/api/display/photo/:displayId/:sourceId/:albumId/:assetId', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     requireRate(req, 'display-photo', 3000, 10 * 60_000);
     const { displayId, sourceId, albumId, assetId } = P(req) as Record<string, string>;
     const sig = typeof req.query === 'object' && req.query && typeof (req.query as any).sig === 'string' ? String((req.query as any).sig) : '';
@@ -560,7 +565,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
       .send(media.buffer);
   });
 
-  app.post('/api/setup', async (req, reply) => {
+  app.post('/api/setup', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     requireRate(req, 'setup', 10, 10 * 60_000);
     if (getSetting<boolean>('configured', false)) {
       throw conflict('Oppidum is already set up. Sign in to the admin console instead.');
@@ -640,7 +645,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     return { ok: true, csrfToken, member: publicMember(admin), household_weather_location: householdWeather?.name || null };
   });
 
-  app.post('/api/admin/login', async (req, reply) => {
+  app.post('/api/admin/login', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     requireRate(req, 'login', 20, 10 * 60_000);
     const body = z.object({ email: z.string().trim().min(1), password: z.string().min(1) }).parse(req.body);
     requireRateKey(`admin-login:acct:${sha256Hex(body.email.trim().toLowerCase())}`, 10, 10 * 60_000);
@@ -659,7 +664,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     return { ok: true, csrfToken, member: memberWithAdminFields(member) };
   });
 
-  app.post('/api/admin/login/totp', async (req, reply) => {
+  app.post('/api/admin/login/totp', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     requireRate(req, 'admin-totp', 30, 10 * 60_000);
     const body = z.object({ mfaToken: z.string().min(1), code: z.string().trim().min(4).max(32) }).parse(req.body);
     requireRateKey(`admin-totp-challenge:${sha256Hex(body.mfaToken)}`, 5, 5 * 60_000);
@@ -678,21 +683,21 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     return { ok: true, csrfToken, member: memberWithAdminFields(getEntity('member', member.id)) };
   });
 
-  app.post('/api/admin/logout', async (req, reply) => {
+  app.post('/api/admin/logout', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     const admin = authAdmin(req, reply);
     if (!admin) return reply;
     clearAdminSession(req, reply);
     return { ok: true };
   });
 
-  app.get('/api/admin/session', async (req) => {
+  app.get('/api/admin/session', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req) => {
     const admin = currentAdmin(req);
     if (!admin) return { authenticated: false };
     const cookies = (req as any).cookies || {};
     return { authenticated: true, member: memberWithAdminFields(admin), csrfToken: cookies['oppidum_csrf'] || null };
   });
 
-  app.get('/api/join/preview', async (req) => {
+  app.get('/api/join/preview', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req) => {
     requireRate(req, 'invite-preview', 60, 10 * 60_000);
     const code = normalizeInviteCode(String((req.query as any).code || ''));
     const inv = code ? qGet<any>('SELECT * FROM invites WHERE code = ?', code) : null;
@@ -710,7 +715,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     };
   });
 
-  app.post('/api/auth/register', async (req, reply) => {
+  app.post('/api/auth/register', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     requireRate(req, 'register', 30, 10 * 60_000);
     const body = z
       .object({
@@ -760,7 +765,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     return { token: login.token, device: login.device, member: publicMember(member) };
   });
 
-  app.post('/api/auth/login', async (req, reply) => {
+  app.post('/api/auth/login', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     requireRate(req, 'auth-login', 25, 10 * 60_000);
     const body = z
       .object({
@@ -785,7 +790,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     return { token: login.token, device: login.device, member: publicMember(member) };
   });
 
-  app.post('/api/auth/login/totp', async (req, reply) => {
+  app.post('/api/auth/login/totp', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     requireRate(req, 'auth-totp', 30, 10 * 60_000);
     const body = z
       .object({
@@ -811,7 +816,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     return { token: login.token, device: login.device, member: publicMember(member) };
   });
 
-  app.post('/api/auth/logout', async (req, reply) => {
+  app.post('/api/auth/logout', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     const ctx = authDevice(req, reply, { deviceOnly: true });
     if (!ctx) return reply;
     qRun('UPDATE devices SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL', nowIso(), ctx.device.id);
@@ -819,7 +824,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     return { ok: true };
   });
 
-  app.post('/api/auth/passkey/options', async (req) => {
+  app.post('/api/auth/passkey/options', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req) => {
     requireRate(req, 'passkey-options', 60, 10 * 60_000);
     const { rpID } = webauthnConfig();
     const options = await generateAuthenticationOptions({ rpID, userVerification: 'required' });
@@ -827,7 +832,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     return { flowId, options };
   });
 
-  app.post('/api/auth/passkey/login', async (req, reply) => {
+  app.post('/api/auth/passkey/login', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     requireRate(req, 'passkey-login', 30, 10 * 60_000);
     const body = z
       .object({
@@ -877,7 +882,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     return { token: login.token, device: login.device, member: publicMember(member) };
   });
 
-  app.post('/api/me/password', async (req, reply) => {
+  app.post('/api/me/password', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     const ctx = authDevice(req, reply, { deviceOnly: true });
     if (!ctx) return reply;
     requireRateKey(`me-password:member:${ctx.member.id}`, 10, 10 * 60_000);
@@ -895,7 +900,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
   // Device API
   // -------------------------------------------------------------------------
 
-  app.get('/api/me', async (req, reply) => {
+  app.get('/api/me', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     const ctx = authDevice(req, reply);
     if (!ctx) return reply;
     const { device, member } = ctx;
@@ -927,7 +932,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     };
   });
 
-  app.put('/api/me/location', async (req, reply) => {
+  app.put('/api/me/location', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     const ctx = authDevice(req, reply);
     if (!ctx) return reply;
     const body = z.object({ query: z.string().trim().min(2).max(100) }).parse(req.body);
@@ -947,7 +952,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     return { ok: true, member: publicMember(updated, { includeLocation: true }) };
   });
 
-  app.delete('/api/me/location', async (req, reply) => {
+  app.delete('/api/me/location', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     const ctx = authDevice(req, reply);
     if (!ctx) return reply;
     const updated = updateEntity('member', ctx.member.id, {
@@ -961,7 +966,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
 
   const colourThemeSchema = z.enum(COLOUR_THEMES.map((t) => t.id) as [ColourThemeId, ...ColourThemeId[]]);
 
-  app.put('/api/me/colour-theme', async (req, reply) => {
+  app.put('/api/me/colour-theme', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     const ctx = authDevice(req, reply);
     if (!ctx) return reply;
     const body = z.object({ colour_theme: colourThemeSchema }).parse(req.body);
@@ -970,7 +975,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     return { ok: true, member: publicMember(updated, { includeLocation: true }) };
   });
 
-  app.put('/api/me/profile', async (req, reply) => {
+  app.put('/api/me/profile', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     const ctx = authDevice(req, reply);
     if (!ctx) return reply;
     const body = z
@@ -985,14 +990,14 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     return { ok: true, member: publicMember(updated, { includeLocation: true }) };
   });
 
-  app.get('/api/categories', async (req, reply) => {
+  app.get('/api/categories', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     const ctx = authDevice(req, reply);
     if (!ctx) return reply;
     const rows = qAll<any>('SELECT * FROM categories WHERE deleted_at IS NULL ORDER BY sort ASC, created_at ASC');
     return { categories: rows.map((c) => toClientRecord('category', decodeRow('category', c))) };
   });
 
-  app.post('/api/categories', async (req, reply) => {
+  app.post('/api/categories', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     const ctx = authDevice(req, reply);
     if (!ctx) return reply;
     if (DEMO_MODE) {
@@ -1011,14 +1016,14 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     return { category: toClientRecord('category', rec) };
   });
 
-  app.get('/api/labels', async (req, reply) => {
+  app.get('/api/labels', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     const ctx = authDevice(req, reply);
     if (!ctx) return reply;
     const rows = qAll<any>('SELECT * FROM labels WHERE deleted_at IS NULL ORDER BY name ASC');
     return { labels: rows.map((l) => toClientRecord('label', decodeRow('label', l))) };
   });
 
-  app.post('/api/labels', async (req, reply) => {
+  app.post('/api/labels', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     const ctx = authDevice(req, reply);
     if (!ctx) return reply;
     if (DEMO_MODE) {
@@ -1037,14 +1042,14 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
   });
 
   // ---- Personal API keys (browser device session only) ---------------------
-  app.get('/api/me/api-keys', async (req, reply) => {
+  app.get('/api/me/api-keys', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     const ctx = authDevice(req, reply, { deviceOnly: true });
     if (!ctx) return reply;
     const rows = qAll<any>('SELECT * FROM api_keys WHERE member_id = ? ORDER BY created_at DESC LIMIT 100', ctx.member.id);
     return { keys: rows.map(rowApiKey) };
   });
 
-  app.post('/api/me/api-keys', async (req, reply) => {
+  app.post('/api/me/api-keys', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     const ctx = authDevice(req, reply, { deviceOnly: true });
     if (!ctx) return reply;
     requireRateKey(`api-key-create:member:${ctx.member.id}`, 20, 10 * 60_000);
@@ -1078,7 +1083,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
       body.name,
       body.scope,
       token.slice(0, 12),
-      hashToken(token),
+      hashApiKeyToken(token),
       ts,
       expiresAt,
     );
@@ -1086,7 +1091,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     return { api_key: rowApiKey(row), token };
   });
 
-  app.delete('/api/me/api-keys/:id', async (req, reply) => {
+  app.delete('/api/me/api-keys/:id', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     const ctx = authDevice(req, reply, { deviceOnly: true });
     if (!ctx) return reply;
     const key = qGet<any>('SELECT id FROM api_keys WHERE id = ? AND member_id = ?', P(req).id, ctx.member.id);
@@ -1095,7 +1100,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     return { ok: true };
   });
 
-  app.get('/api/weather', async (req, reply) => {
+  app.get('/api/weather', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     const ctx = authDevice(req, reply);
     if (!ctx) return reply;
     const m = getEntity('member', ctx.member.id);
@@ -1107,7 +1112,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     return { weather };
   });
 
-  app.get('/api/me/security', async (req, reply) => {
+  app.get('/api/me/security', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     const ctx = authDevice(req, reply, { deviceOnly: true });
     if (!ctx) return reply;
     const m = getEntity('member', ctx.member.id);
@@ -1120,7 +1125,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     return { totp_enabled: !!m.totp_enabled, recovery_codes_remaining: remaining, passkeys };
   });
 
-  app.post('/api/me/totp/setup', async (req, reply) => {
+  app.post('/api/me/totp/setup', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     const ctx = authDevice(req, reply, { deviceOnly: true });
     if (!ctx) return reply;
     const m = getEntity('member', ctx.member.id);
@@ -1131,7 +1136,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     return { secret, otpauth_url: otpauthUrl(secret, m.email || m.name) };
   });
 
-  app.post('/api/me/totp/confirm', async (req, reply) => {
+  app.post('/api/me/totp/confirm', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     const ctx = authDevice(req, reply, { deviceOnly: true });
     if (!ctx) return reply;
     requireRateKey(`totp-confirm:member:${ctx.member.id}`, 10, 10 * 60_000);
@@ -1163,7 +1168,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     return { ok: true, recovery_codes: codes };
   });
 
-  app.post('/api/me/totp/disable', async (req, reply) => {
+  app.post('/api/me/totp/disable', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     const ctx = authDevice(req, reply, { deviceOnly: true });
     if (!ctx) return reply;
     requireRateKey(`totp-disable:member:${ctx.member.id}`, 10, 10 * 60_000);
@@ -1179,7 +1184,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     return { ok: true };
   });
 
-  app.post('/api/me/passkeys/options', async (req, reply) => {
+  app.post('/api/me/passkeys/options', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     const ctx = authDevice(req, reply, { deviceOnly: true });
     if (!ctx) return reply;
     const { rpID, rpName } = webauthnConfig();
@@ -1197,7 +1202,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     return { flowId, options };
   });
 
-  app.post('/api/me/passkeys', async (req, reply) => {
+  app.post('/api/me/passkeys', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     const ctx = authDevice(req, reply, { deviceOnly: true });
     if (!ctx) return reply;
     const body = z
@@ -1246,7 +1251,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     return { ok: true, passkey: { id, name, created_at: ts, last_used_at: null } };
   });
 
-  app.delete('/api/me/passkeys/:id', async (req, reply) => {
+  app.delete('/api/me/passkeys/:id', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     const ctx = authDevice(req, reply, { deviceOnly: true });
     if (!ctx) return reply;
     const row = qGet<any>('SELECT id FROM webauthn_credentials WHERE id = ? AND member_id = ?', P(req).id, ctx.member.id);
@@ -1255,14 +1260,14 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     return { ok: true };
   });
 
-  app.get('/api/sync/pull', async (req, reply) => {
+  app.get('/api/sync/pull', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     const ctx = authDevice(req, reply);
     if (!ctx) return reply;
     const since = Number((req.query as any).since || 0);
     return pullForMember(publicMember(ctx.member), since);
   });
 
-  app.post('/api/sync/push', async (req, reply) => {
+  app.post('/api/sync/push', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     const ctx = authDevice(req, reply);
     if (!ctx) return reply;
     const body = z.object({ ops: z.array(z.record(z.string(), z.any())).max(500) }).parse(req.body);
@@ -1273,14 +1278,14 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     return applySyncPush(publicMember(ctx.member), ctx.device.id, body.ops as any);
   });
 
-  app.post('/api/events/ticket', async (req, reply) => {
+  app.post('/api/events/ticket', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     const ctx = authDevice(req, reply, { deviceOnly: true });
     if (!ctx) return reply;
     requireRate(req, 'sse-ticket', 120, 60_000);
     return { ticket: createSseTicket(ctx.device.id, ctx.member.id), expires_in: 60 };
   });
 
-  app.get('/api/events', async (req, reply) => {
+  app.get('/api/events', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     // SSE change stream. EventSource can't set headers, so the browser first
     // exchanges its device token for a 60s single-use ticket and passes that
     // in the URL instead of the long-lived token.
@@ -1346,7 +1351,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     return reply;
   });
 
-  app.post('/api/attachments', { bodyLimit: MAX_UPLOAD_BYTES + 1024 }, async (req, reply) => {
+  app.post('/api/attachments', { config: { rateLimit: { max: 600, timeWindow: 60_000 } }, bodyLimit: MAX_UPLOAD_BYTES + 1024 }, async (req, reply) => {
     const ctx = authDevice(req, reply);
     if (!ctx) return reply;
     const taskId = String(req.headers['x-task-id'] || '');
@@ -1389,7 +1394,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     return { attachment: toClientRecord('attachment', rec) };
   });
 
-  app.get('/api/attachments/:id', async (req, reply) => {
+  app.get('/api/attachments/:id', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     const ctx = authDevice(req, reply);
     if (!ctx) return reply;
     const att = getEntity('attachment', P(req).id);
@@ -1414,7 +1419,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
   });
 
   // ---- Notifications & push ------------------------------------------------
-  app.get('/api/notifications', async (req, reply) => {
+  app.get('/api/notifications', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     const ctx = authDevice(req, reply);
     if (!ctx) return reply;
     const limit = Math.min(100, Math.max(1, Number((req.query as any).limit || 50)));
@@ -1435,21 +1440,21 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     };
   });
 
-  app.post('/api/notifications/:id/read', async (req, reply) => {
+  app.post('/api/notifications/:id/read', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     const ctx = authDevice(req, reply);
     if (!ctx) return reply;
     qRun('UPDATE notifications SET read_at = ? WHERE id = ? AND member_id = ? AND read_at IS NULL', nowIso(), P(req).id, ctx.member.id);
     return { ok: true };
   });
 
-  app.post('/api/notifications/read-all', async (req, reply) => {
+  app.post('/api/notifications/read-all', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     const ctx = authDevice(req, reply);
     if (!ctx) return reply;
     qRun('UPDATE notifications SET read_at = ? WHERE member_id = ? AND read_at IS NULL', nowIso(), ctx.member.id);
     return { ok: true };
   });
 
-  app.post('/api/push/subscribe', async (req, reply) => {
+  app.post('/api/push/subscribe', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     const ctx = authDevice(req, reply, { deviceOnly: true });
     if (!ctx) return reply;
     const body = z
@@ -1489,7 +1494,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     return { ok: true };
   });
 
-  app.post('/api/push/unsubscribe', async (req, reply) => {
+  app.post('/api/push/unsubscribe', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     const ctx = authDevice(req, reply, { deviceOnly: true });
     if (!ctx) return reply;
     const body = z.object({ endpoint: z.string().min(1) }).parse(req.body);
@@ -1498,7 +1503,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
   });
 
   // ---- Share links ---------------------------------------------------------
-  app.get('/api/events/:id/share-links', async (req, reply) => {
+  app.get('/api/events/:id/share-links', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     const ctx = authDevice(req, reply);
     if (!ctx) return reply;
     const ev = getEntity('event', P(req).id);
@@ -1516,7 +1521,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     return { enabled, links };
   });
 
-  app.post('/api/events/:id/share-links', async (req, reply) => {
+  app.post('/api/events/:id/share-links', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     const ctx = authDevice(req, reply);
     if (!ctx) return reply;
     if (!getSetting<boolean>('external_sharing_enabled', false)) {
@@ -1549,7 +1554,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     };
   });
 
-  app.delete('/api/share-links/:id', async (req, reply) => {
+  app.delete('/api/share-links/:id', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     const ctx = authDevice(req, reply);
     if (!ctx) return reply;
     const link = qGet<any>('SELECT * FROM share_links WHERE id = ?', P(req).id);
@@ -1633,14 +1638,14 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     return Ics.buildFeedVcalendar([fields], event.title);
   }
 
-  app.get('/api/public/share/:token', async (req, reply) => {
+  app.get('/api/public/share/:token', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     requireRate(req, 'share-view', 120, 10 * 60_000);
     const { link, event } = activeShareLink(P(req).token);
     const editToken = typeof req.headers['x-rsvp-edit-token'] === 'string' ? req.headers['x-rsvp-edit-token'].trim() : '';
     return publicSharePayload(P(req).token, link, event, editToken || null);
   });
 
-  app.get('/api/public/share/:token/ics', async (req, reply) => {
+  app.get('/api/public/share/:token/ics', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     requireRate(req, 'share-ics', 120, 10 * 60_000);
     const { event } = activeShareLink(P(req).token);
     return reply
@@ -1650,7 +1655,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
       .send(buildSingleEventIcs(event));
   });
 
-  app.post('/api/public/share/:token/rsvp', async (req, reply) => {
+  app.post('/api/public/share/:token/rsvp', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     requireRate(req, 'share-rsvp', 40, 10 * 60_000);
     const { link, event } = activeShareLink(P(req).token);
     const body = z
@@ -1710,7 +1715,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
   });
 
   // ---- ICS feeds for native calendars --------------------------------------
-  app.get('/feeds/:token', async (req, reply) => {
+  app.get('/feeds/:token', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     requireRate(req, 'feed', 240, 10 * 60_000);
     let token = String(P(req).token || '');
     if (token.endsWith('.ics')) token = token.slice(0, -4);
@@ -1729,7 +1734,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
   // Admin API
   // -------------------------------------------------------------------------
 
-  app.get('/api/admin/overview', async (req, reply) => {
+  app.get('/api/admin/overview', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     if (!authAdmin(req, reply)) return reply;
     const counts = {
       members: Number(qGet<any>('SELECT COUNT(*) AS c FROM members WHERE deleted_at IS NULL')?.c || 0),
@@ -1776,7 +1781,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
   });
 
   // ---- Members -------------------------------------------------------------
-  app.get('/api/admin/members', async (req, reply) => {
+  app.get('/api/admin/members', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     if (!authAdmin(req, reply)) return reply;
     const rows = qAll<any>('SELECT * FROM members WHERE deleted_at IS NULL ORDER BY kind DESC, created_at ASC');
     return {
@@ -1798,7 +1803,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     }
   }
 
-  app.post('/api/admin/members', async (req, reply) => {
+  app.post('/api/admin/members', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     if (!authAdmin(req, reply)) return reply;
     const body = z
       .object({
@@ -1836,7 +1841,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     return { member: memberWithAdminFields(rec) };
   });
 
-  app.patch('/api/admin/members/:id', async (req, reply) => {
+  app.patch('/api/admin/members/:id', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     const admin = authAdmin(req, reply);
     if (!admin) return reply;
     const existing = getEntity('member', P(req).id);
@@ -1916,7 +1921,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     return { member: memberWithAdminFields(rec) };
   });
 
-  app.delete('/api/admin/members/:id', async (req, reply) => {
+  app.delete('/api/admin/members/:id', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     const admin = authAdmin(req, reply);
     if (!admin) return reply;
     const existing = getEntity('member', P(req).id);
@@ -1933,7 +1938,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     return { ok: true };
   });
 
-  app.post('/api/admin/members/:id/reset-security', async (req, reply) => {
+  app.post('/api/admin/members/:id/reset-security', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     const admin = authAdmin(req, reply);
     if (!admin) return reply;
     const existing = getEntity('member', P(req).id);
@@ -1947,7 +1952,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     return { ok: true };
   });
 
-  app.post('/api/admin/me/password', async (req, reply) => {
+  app.post('/api/admin/me/password', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     const admin = authAdmin(req, reply);
     if (!admin) return reply;
     requireRateKey(`admin-password:member:${admin.id}`, 10, 10 * 60_000);
@@ -1961,7 +1966,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
   });
 
   // ---- Invites -------------------------------------------------------------
-  app.get('/api/admin/invites', async (req, reply) => {
+  app.get('/api/admin/invites', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     if (!authAdmin(req, reply)) return reply;
     const rows = qAll<any>('SELECT * FROM invites ORDER BY created_at DESC LIMIT 100');
     const redemptions = qAll<any>(
@@ -1990,7 +1995,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     };
   });
 
-  app.post('/api/admin/invites', async (req, reply) => {
+  app.post('/api/admin/invites', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     if (!authAdmin(req, reply)) return reply;
     const body = z
       .object({
@@ -2032,7 +2037,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     };
   });
 
-  app.post('/api/admin/invites/:id/revoke', async (req, reply) => {
+  app.post('/api/admin/invites/:id/revoke', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     if (!authAdmin(req, reply)) return reply;
     const inv = qGet<any>('SELECT id FROM invites WHERE id = ?', P(req).id);
     if (!inv) throw notFound('Invite not found.');
@@ -2041,7 +2046,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
   });
 
   // ---- Devices -------------------------------------------------------------
-  app.get('/api/admin/devices', async (req, reply) => {
+  app.get('/api/admin/devices', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     if (!authAdmin(req, reply)) return reply;
     const rows = qAll<any>(
       'SELECT d.*, m.name AS member_name FROM devices d LEFT JOIN members m ON m.id = d.member_id ORDER BY d.created_at DESC LIMIT 200',
@@ -2060,7 +2065,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     };
   });
 
-  app.post('/api/admin/devices/:id/revoke', async (req, reply) => {
+  app.post('/api/admin/devices/:id/revoke', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     if (!authAdmin(req, reply)) return reply;
     const d = qGet<any>('SELECT id FROM devices WHERE id = ?', P(req).id);
     if (!d) throw notFound('Device not found.');
@@ -2069,7 +2074,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     return { ok: true };
   });
 
-  app.patch('/api/admin/devices/:id', async (req, reply) => {
+  app.patch('/api/admin/devices/:id', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     if (!authAdmin(req, reply)) return reply;
     const body = z.object({ name: z.string().trim().min(1).max(80) }).parse(req.body);
     const d = qGet<any>('SELECT id FROM devices WHERE id = ?', P(req).id);
@@ -2079,7 +2084,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
   });
 
   // ---- API keys ------------------------------------------------------------
-  app.get('/api/admin/api-keys', async (req, reply) => {
+  app.get('/api/admin/api-keys', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     if (!authAdmin(req, reply)) return reply;
     const rows = qAll<any>(
       `SELECT k.*, m.name AS member_name FROM api_keys k
@@ -2089,7 +2094,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     return { keys: rows.map((k) => ({ ...rowApiKey(k), member_name: k.member_name || 'Unknown member' })) };
   });
 
-  app.post('/api/admin/api-keys/:id/revoke', async (req, reply) => {
+  app.post('/api/admin/api-keys/:id/revoke', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     if (!authAdmin(req, reply)) return reply;
     const key = qGet<any>('SELECT id FROM api_keys WHERE id = ?', P(req).id);
     if (!key) throw notFound('API key not found.');
@@ -2098,12 +2103,12 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
   });
 
   // ---- Statuses ------------------------------------------------------------
-  app.get('/api/admin/statuses', async (req, reply) => {
+  app.get('/api/admin/statuses', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     if (!authAdmin(req, reply)) return reply;
     return { statuses: qAll<any>('SELECT * FROM statuses WHERE deleted_at IS NULL ORDER BY sort ASC, created_at ASC').map((r) => toClientRecord('status', r)) };
   });
 
-  app.post('/api/admin/statuses', async (req, reply) => {
+  app.post('/api/admin/statuses', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     if (!authAdmin(req, reply)) return reply;
     const body = z.object({ name: z.string().trim().min(1).max(40), color: z.string().regex(/^#[0-9a-fA-F]{6}$/), category: z.enum(STATUS_CATEGORIES) }).parse(req.body);
     const maxSort = Number(qGet<any>('SELECT COALESCE(MAX(sort), 0) AS m FROM statuses WHERE deleted_at IS NULL')?.m || 0);
@@ -2112,7 +2117,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     return { status: toClientRecord('status', rec) };
   });
 
-  app.patch('/api/admin/statuses/:id', async (req, reply) => {
+  app.patch('/api/admin/statuses/:id', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     if (!authAdmin(req, reply)) return reply;
     const existing = getEntity('status', P(req).id);
     if (!existing || existing.deleted_at) throw notFound('Status not found.');
@@ -2129,7 +2134,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     return { status: toClientRecord('status', rec) };
   });
 
-  app.delete('/api/admin/statuses/:id', async (req, reply) => {
+  app.delete('/api/admin/statuses/:id', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     if (!authAdmin(req, reply)) return reply;
     const existing = getEntity('status', P(req).id);
     if (!existing || existing.deleted_at) throw notFound('Status not found.');
@@ -2150,7 +2155,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
   });
 
   // ---- Labels --------------------------------------------------------------
-  app.get('/api/admin/labels', async (req, reply) => {
+  app.get('/api/admin/labels', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     if (!authAdmin(req, reply)) return reply;
     const rows = qAll<any>(
       `SELECT l.*, m.name AS created_by_name, m.role AS created_by_role
@@ -2166,7 +2171,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     };
   });
 
-  app.post('/api/admin/labels', async (req, reply) => {
+  app.post('/api/admin/labels', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     const admin = authAdmin(req, reply);
     if (!admin) return reply;
     const body = z
@@ -2180,7 +2185,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     return { label: toClientRecord('label', rec) };
   });
 
-  app.patch('/api/admin/labels/:id', async (req, reply) => {
+  app.patch('/api/admin/labels/:id', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     if (!authAdmin(req, reply)) return reply;
     const body = z
       .object({
@@ -2193,7 +2198,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     return { label: toClientRecord('label', rec) };
   });
 
-  app.post('/api/admin/labels/:id/merge', async (req, reply) => {
+  app.post('/api/admin/labels/:id/merge', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     if (!authAdmin(req, reply)) return reply;
     const body = z.object({ into_id: z.string().min(1) }).parse(req.body);
     const result = mergeLabels(P(req).id, body.into_id);
@@ -2201,7 +2206,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     return { ok: true, ...result };
   });
 
-  app.delete('/api/admin/labels/:id', async (req, reply) => {
+  app.delete('/api/admin/labels/:id', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     if (!authAdmin(req, reply)) return reply;
     deleteLabelAndRefs(P(req).id);
     announce();
@@ -2209,7 +2214,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
   });
 
   // ---- Categories / work streams -------------------------------------------
-  app.get('/api/admin/categories', async (req, reply) => {
+  app.get('/api/admin/categories', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     if (!authAdmin(req, reply)) return reply;
     const rows = qAll<any>(
       `SELECT c.*, m.name AS created_by_name, m.role AS created_by_role
@@ -2225,7 +2230,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     };
   });
 
-  app.post('/api/admin/categories', async (req, reply) => {
+  app.post('/api/admin/categories', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     const admin = authAdmin(req, reply);
     if (!admin) return reply;
     const body = z
@@ -2241,7 +2246,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     return { category: toClientRecord('category', rec) };
   });
 
-  app.patch('/api/admin/categories/:id', async (req, reply) => {
+  app.patch('/api/admin/categories/:id', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     if (!authAdmin(req, reply)) return reply;
     const existing = getEntity('category', P(req).id);
     if (!existing || existing.deleted_at) throw notFound('Category not found.');
@@ -2263,7 +2268,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     return { category: toClientRecord('category', rec) };
   });
 
-  app.post('/api/admin/categories/:id/merge', async (req, reply) => {
+  app.post('/api/admin/categories/:id/merge', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     if (!authAdmin(req, reply)) return reply;
     const body = z.object({ into_id: z.string().min(1) }).parse(req.body);
     const result = mergeCategories(P(req).id, body.into_id);
@@ -2271,7 +2276,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     return { ok: true, ...result };
   });
 
-  app.delete('/api/admin/categories/:id', async (req, reply) => {
+  app.delete('/api/admin/categories/:id', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     if (!authAdmin(req, reply)) return reply;
     deleteCategoryAndRefs(P(req).id);
     announce();
@@ -2279,7 +2284,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
   });
 
   // ---- Photo sources (display Photos widget) -------------------------------
-  app.get('/api/admin/photo-sources', async (req, reply) => {
+  app.get('/api/admin/photo-sources', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     if (!authAdmin(req, reply)) return reply;
     return {
       providers: [{ id: 'immich', name: 'Immich', description: 'Self-hosted photo library — paste its server URL and an API key.' }],
@@ -2287,7 +2292,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     };
   });
 
-  app.post('/api/admin/photo-sources', async (req, reply) => {
+  app.post('/api/admin/photo-sources', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     if (!authAdmin(req, reply)) return reply;
     const body = z
       .object({
@@ -2301,29 +2306,29 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     return { source };
   });
 
-  app.get('/api/admin/photo-sources/:id/albums', async (req, reply) => {
+  app.get('/api/admin/photo-sources/:id/albums', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     if (!authAdmin(req, reply)) return reply;
     return { albums: await listPhotoAlbums(P(req).id) };
   });
 
-  app.delete('/api/admin/photo-sources/:id', async (req, reply) => {
+  app.delete('/api/admin/photo-sources/:id', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     if (!authAdmin(req, reply)) return reply;
     deletePhotoSource(P(req).id);
     return { ok: true };
   });
 
   // ---- Paired displays -----------------------------------------------------
-  app.get('/api/admin/displays/app', async (req, reply) => {
+  app.get('/api/admin/displays/app', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     if (!authAdmin(req, reply)) return reply;
     return { id: CORE_DISPLAY_ID, name: CORE_DISPLAY_NAME, version: CORE_DISPLAY_VERSION, entry_url: DISPLAY_APP_ENTRY };
   });
 
-  app.get('/api/admin/display-pairings', async (req, reply) => {
+  app.get('/api/admin/display-pairings', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     if (!authAdmin(req, reply)) return reply;
     return { pairings: listDisplayPairings() };
   });
 
-  app.post('/api/admin/display-pairings/:id/approve', async (req, reply) => {
+  app.post('/api/admin/display-pairings/:id/approve', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     if (!authAdmin(req, reply)) return reply;
     const body = z
       .object({
@@ -2337,17 +2342,17 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     return { ok: true, ...result };
   });
 
-  app.post('/api/admin/display-pairings/:id/deny', async (req, reply) => {
+  app.post('/api/admin/display-pairings/:id/deny', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     if (!authAdmin(req, reply)) return reply;
     return denyDisplayPairing(P(req).id);
   });
 
-  app.get('/api/admin/displays', async (req, reply) => {
+  app.get('/api/admin/displays', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     if (!authAdmin(req, reply)) return reply;
     return { displays: listDisplayTokens() };
   });
 
-  app.patch('/api/admin/displays/:id', async (req, reply) => {
+  app.patch('/api/admin/displays/:id', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     if (!authAdmin(req, reply)) return reply;
     const body = z
       .object({ name: z.string().trim().max(80).optional(), slug: z.string().trim().max(80).optional() })
@@ -2357,14 +2362,14 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     return { ok: true, display };
   });
 
-  app.delete('/api/admin/displays/:id/devices/:deviceId', async (req, reply) => {
+  app.delete('/api/admin/displays/:id/devices/:deviceId', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     if (!authAdmin(req, reply)) return reply;
     const result = revokeDisplayDevice(P(req).id, P(req).deviceId);
     announce();
     return result;
   });
 
-  app.post('/api/admin/displays/:id/devices/:deviceId/move', async (req, reply) => {
+  app.post('/api/admin/displays/:id/devices/:deviceId/move', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     if (!authAdmin(req, reply)) return reply;
     const body = z.object({ profile_id: z.string().trim().min(1).max(80) }).parse(req.body || {});
     const display = moveDisplayDevice(P(req).id, P(req).deviceId, body.profile_id);
@@ -2372,7 +2377,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     return { ok: true, display };
   });
 
-  app.get('/api/admin/displays/:id/board', async (req, reply) => {
+  app.get('/api/admin/displays/:id/board', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     if (!authAdmin(req, reply)) return reply;
     const row = resolveAdminDisplayProfile(P(req).id);
     const library = getDisplayBoardLibrary(row);
@@ -2385,7 +2390,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     };
   });
 
-  app.put('/api/admin/displays/:id/board', async (req, reply) => {
+  app.put('/api/admin/displays/:id/board', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     if (!authAdmin(req, reply)) return reply;
     const body = (req.body || {}) as Record<string, unknown>;
     if (!body.board || typeof body.board !== 'object') throw badRequest('Send a board configuration.');
@@ -2394,7 +2399,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     return { ok: true, board, board_customized: true };
   });
 
-  app.put('/api/admin/displays/:id/boards', async (req, reply) => {
+  app.put('/api/admin/displays/:id/boards', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     if (!authAdmin(req, reply)) return reply;
     const body = (req.body || {}) as Record<string, unknown>;
     if (!Array.isArray(body.boards)) throw badRequest('Send a board library.');
@@ -2403,7 +2408,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     return { ok: true, ...result };
   });
 
-  app.post('/api/admin/displays/:id/preview', async (req, reply) => {
+  app.post('/api/admin/displays/:id/preview', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     if (!authAdmin(req, reply)) return reply;
     const row = resolveAdminDisplayProfile(P(req).id);
     let viewMember: any = null;
@@ -2427,7 +2432,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     return { snapshot };
   });
 
-  app.delete('/api/admin/displays/:id', async (req, reply) => {
+  app.delete('/api/admin/displays/:id', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     if (!authAdmin(req, reply)) return reply;
     const result = revokeDisplayToken(P(req).id);
     announce();
@@ -2435,12 +2440,12 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
   });
 
   // ---- OAuth calendar providers (Google Calendar / Microsoft 365) ----------
-  app.get('/api/admin/calendar-oauth', async (req, reply) => {
+  app.get('/api/admin/calendar-oauth', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     if (!authAdmin(req, reply)) return reply;
     return { providers: listOAuthProviders() };
   });
 
-  app.put('/api/admin/calendar-oauth/:provider', async (req, reply) => {
+  app.put('/api/admin/calendar-oauth/:provider', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     if (!authAdmin(req, reply)) return reply;
     const provider = P(req).provider;
     if (!isOAuthProvider(provider)) throw notFound('Calendar provider not found.');
@@ -2451,7 +2456,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     return { provider: info };
   });
 
-  app.post('/api/admin/calendar-oauth/:provider/start', async (req, reply) => {
+  app.post('/api/admin/calendar-oauth/:provider/start', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     const admin = authAdmin(req, reply);
     if (!admin) return reply;
     const provider = P(req).provider;
@@ -2459,7 +2464,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     return startOAuthFlow(provider, admin.id);
   });
 
-  app.get('/api/oauth/:provider/callback', async (req, reply) => {
+  app.get('/api/oauth/:provider/callback', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     requireRate(req, 'oauth-callback', 120, 10 * 60_000);
     const adminUrl = (params: string) => `${APP_URL}/admin?tab=calendars&${params}`;
     const provider = P(req).provider;
@@ -2483,7 +2488,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     }
   });
 
-  app.get('/api/admin/calendar-oauth/connections/:id/calendars', async (req, reply) => {
+  app.get('/api/admin/calendar-oauth/connections/:id/calendars', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     if (!authAdmin(req, reply)) return reply;
     const conn = getCaldavConnection(P(req).id);
     if (!conn) throw notFound('Calendar connection not found.');
@@ -2493,7 +2498,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     return { calendars, linked };
   });
 
-  app.post('/api/admin/calendar-oauth/connections/:id/link', async (req, reply) => {
+  app.post('/api/admin/calendar-oauth/connections/:id/link', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     const admin = authAdmin(req, reply);
     if (!admin) return reply;
     const conn = getCaldavConnection(P(req).id);
@@ -2560,7 +2565,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
   });
 
   // ---- Native calendars (name/colour/default) -------------------------------
-  app.get('/api/admin/calendars', async (req, reply) => {
+  app.get('/api/admin/calendars', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     if (!authAdmin(req, reply)) return reply;
     const rows = qAll<any>('SELECT * FROM calendars WHERE deleted_at IS NULL ORDER BY sort ASC, created_at ASC');
     return {
@@ -2569,7 +2574,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     };
   });
 
-  app.post('/api/admin/calendars', async (req, reply) => {
+  app.post('/api/admin/calendars', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     if (!authAdmin(req, reply)) return reply;
     const body = z
       .object({
@@ -2593,7 +2598,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     return { calendar: toClientRecord('calendar', rec), default_calendar_id: getSetting<string | null>('default_calendar_id', null) };
   });
 
-  app.patch('/api/admin/calendars/:id', async (req, reply) => {
+  app.patch('/api/admin/calendars/:id', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     if (!authAdmin(req, reply)) return reply;
     const existing = getEntity('calendar', P(req).id);
     if (!existing || existing.deleted_at) throw notFound('Calendar not found.');
@@ -2615,7 +2620,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     return { calendar: toClientRecord('calendar', rec), default_calendar_id: getSetting<string | null>('default_calendar_id', null) };
   });
 
-  app.delete('/api/admin/calendars/:id', async (req, reply) => {
+  app.delete('/api/admin/calendars/:id', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     if (!authAdmin(req, reply)) return reply;
     const existing = getEntity('calendar', P(req).id);
     if (!existing || existing.deleted_at) throw notFound('Calendar not found.');
@@ -2630,7 +2635,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
   });
 
   // ---- CalDAV connections --------------------------------------------------
-  app.get('/api/admin/caldav', async (req, reply) => {
+  app.get('/api/admin/caldav', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     if (!authAdmin(req, reply)) return reply;
     const conns = qAll<any>('SELECT * FROM caldav_connections ORDER BY created_at ASC');
     const syncIntervalSeconds = Math.max(15, Math.round(SYNC_INTERVAL_MS / 1000));
@@ -2666,7 +2671,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     };
   });
 
-  app.post('/api/admin/caldav', async (req, reply) => {
+  app.post('/api/admin/caldav', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     if (!authAdmin(req, reply)) return reply;
     const body = z
       .object({
@@ -2725,7 +2730,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     return { ok: true, connection_id: connId, calendar_id: cal.id, merged, merge_error: mergeError };
   });
 
-  app.post('/api/admin/caldav/:id/merge-native', async (req, reply) => {
+  app.post('/api/admin/caldav/:id/merge-native', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     const admin = authAdmin(req, reply);
     if (!admin) return reply;
     const conn = getCaldavConnection(P(req).id);
@@ -2741,7 +2746,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     return { ok: true, ...merged };
   });
 
-  app.post('/api/admin/caldav/:id/move-to-native', async (req, reply) => {
+  app.post('/api/admin/caldav/:id/move-to-native', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     if (!authAdmin(req, reply)) return reply;
     const conn = getCaldavConnection(P(req).id);
     if (!conn) throw notFound('Calendar connection not found.');
@@ -2755,7 +2760,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
   });
 
   // Generic per-linked-calendar actions (work for CalDAV, Google and Microsoft).
-  app.post('/api/admin/calendars/:id/merge-native', async (req, reply) => {
+  app.post('/api/admin/calendars/:id/merge-native', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     const admin = authAdmin(req, reply);
     if (!admin) return reply;
     const cal = getEntity('calendar', P(req).id);
@@ -2767,14 +2772,14 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     return { ok: true, ...merged };
   });
 
-  app.post('/api/admin/calendars/:id/move-to-native', async (req, reply) => {
+  app.post('/api/admin/calendars/:id/move-to-native', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     if (!authAdmin(req, reply)) return reply;
     const body = z.object({ calendar_id: z.string().min(1) }).parse(req.body || {});
     const moved = moveLinkedEventsToNative(P(req).id, body.calendar_id);
     return { ok: true, ...moved };
   });
 
-  app.post('/api/admin/calendars/:id/sync', async (req, reply) => {
+  app.post('/api/admin/calendars/:id/sync', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     if (!authAdmin(req, reply)) return reply;
     const cal = getEntity('calendar', P(req).id);
     if (!cal || cal.deleted_at) throw notFound('Calendar not found.');
@@ -2789,7 +2794,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     return { ok: true, last_sync_at: conn?.last_sync_at || null, last_error: conn?.last_error || null };
   });
 
-  app.delete('/api/admin/linked-calendars/:id', async (req, reply) => {
+  app.delete('/api/admin/linked-calendars/:id', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     if (!authAdmin(req, reply)) return reply;
     const cal = getEntity('calendar', P(req).id);
     if (!cal || cal.deleted_at) throw notFound('Calendar not found.');
@@ -2810,7 +2815,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     return { ok: true };
   });
 
-  app.patch('/api/admin/caldav/:id', async (req, reply) => {
+  app.patch('/api/admin/caldav/:id', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     if (!authAdmin(req, reply)) return reply;
     const conn = getCaldavConnection(P(req).id);
     if (!conn) throw notFound('Calendar connection not found.');
@@ -2866,7 +2871,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     return { ok: true };
   });
 
-  app.post('/api/admin/caldav/:id/sync', async (req, reply) => {
+  app.post('/api/admin/caldav/:id/sync', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     if (!authAdmin(req, reply)) return reply;
     const conn = getCaldavConnection(P(req).id);
     if (!conn) throw notFound('Calendar connection not found.');
@@ -2886,7 +2891,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     return { ok: true, synced: cals.length, last_sync_at: fresh?.last_sync_at || null, last_error: fresh?.last_error || null };
   });
 
-  app.delete('/api/admin/caldav/:id', async (req, reply) => {
+  app.delete('/api/admin/caldav/:id', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     if (!authAdmin(req, reply)) return reply;
     const conn = getCaldavConnection(P(req).id);
     if (!conn) throw notFound('Calendar connection not found.');
@@ -2907,7 +2912,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
   });
 
   // ---- Import queue (events hidden without a metadata block) ---------------
-  app.get('/api/admin/import-queue', async (req, reply) => {
+  app.get('/api/admin/import-queue', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     if (!authAdmin(req, reply)) return reply;
     const calendarId = typeof (req.query as any).calendar_id === 'string' ? (req.query as any).calendar_id : undefined;
     const cals = qAll<any>("SELECT id, name, color FROM calendars WHERE kind != 'native' AND deleted_at IS NULL");
@@ -2926,7 +2931,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     return { pending, per_calendar: perCalendar, hidden_count: countHiddenEvents() };
   });
 
-  app.post('/api/admin/import-queue/:id/import', async (req, reply) => {
+  app.post('/api/admin/import-queue/:id/import', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     if (!authAdmin(req, reply)) return reply;
     const body = z
       .object({
@@ -2941,13 +2946,13 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     return { ok: true, event: ev ? toClientRecord('event', ev) : null };
   });
 
-  app.post('/api/admin/import-queue/:id/hide', async (req, reply) => {
+  app.post('/api/admin/import-queue/:id/hide', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     if (!authAdmin(req, reply)) return reply;
     hidePendingEvent(P(req).id);
     return { ok: true };
   });
 
-  app.post('/api/admin/import-queue/hide-all', async (req, reply) => {
+  app.post('/api/admin/import-queue/hide-all', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     if (!authAdmin(req, reply)) return reply;
     const body = z.object({ calendar_id: z.string().optional() }).parse(req.body || {});
     const count = hideAllPending(body.calendar_id);
@@ -2955,7 +2960,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
   });
 
   // ---- ICS feeds -----------------------------------------------------------
-  app.get('/api/admin/feeds', async (req, reply) => {
+  app.get('/api/admin/feeds', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     if (!authAdmin(req, reply)) return reply;
     const rows = qAll<any>(
       `SELECT f.*, c.name AS calendar_name, c.color AS calendar_color, m.name AS member_name
@@ -2981,7 +2986,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     };
   });
 
-  app.post('/api/admin/feeds', async (req, reply) => {
+  app.post('/api/admin/feeds', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     if (!authAdmin(req, reply)) return reply;
     const body = z.object({ calendar_id: z.string().min(1), member_id: z.string().min(1) }).parse(req.body);
     const allCalendars = body.calendar_id === 'all';
@@ -3015,7 +3020,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     };
   });
 
-  app.delete('/api/admin/feeds/:id', async (req, reply) => {
+  app.delete('/api/admin/feeds/:id', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     if (!authAdmin(req, reply)) return reply;
     const feed = qGet<any>('SELECT id FROM calendar_feeds WHERE id = ?', P(req).id);
     if (!feed) throw notFound('Feed not found.');
@@ -3024,7 +3029,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
   });
 
   // ---- Settings & backups --------------------------------------------------
-  app.patch('/api/admin/settings', async (req, reply) => {
+  app.patch('/api/admin/settings', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     if (!authAdmin(req, reply)) return reply;
     const body = z
       .object({
@@ -3067,22 +3072,24 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     return { ok: true, weather_location: getHouseholdWeatherLocation() };
   });
 
-  app.get('/api/admin/backups', async (req, reply) => {
+  app.get('/api/admin/backups', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     if (!authAdmin(req, reply)) return reply;
     return { backups: listBackups() };
   });
 
-  app.post('/api/admin/backups', async (req, reply) => {
+  app.post('/api/admin/backups', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     if (!authAdmin(req, reply)) return reply;
     const backup = createBackup('manual');
     return { ok: true, backup };
   });
 
-  app.get('/api/admin/backups/:name/download', async (req, reply) => {
+  app.get('/api/admin/backups/:name/download', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     if (!authAdmin(req, reply)) return reply;
     const name = P(req).name;
-    if (!/^[A-Za-z0-9._-]+\.sqlite$/.test(name)) throw badRequest('Invalid backup name.');
-    const file = path.join(BACKUPS_DIR, name);
+    if (!/^[A-Za-z0-9][A-Za-z0-9_-]*\.sqlite$/.test(name)) throw badRequest('Invalid backup name.');
+    const backupsRoot = path.resolve(BACKUPS_DIR);
+    const file = path.resolve(backupsRoot, name);
+    if (!file.startsWith(`${backupsRoot}${path.sep}`)) throw badRequest('Invalid backup name.');
     if (!fs.existsSync(file)) throw notFound('Backup not found.');
     reply.header('Content-Type', 'application/octet-stream').header('Content-Disposition', `attachment; filename="${name}"`);
     return reply.send(fs.createReadStream(file));

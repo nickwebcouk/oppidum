@@ -20,5 +20,9 @@
   },
   "devDependencies": {
     "sharp": "^0.35.6"
+  },
+  "overrides": {
+    "minimatch": "^11.0.22",
+    "glob": "^15.0.10"
   }
 }

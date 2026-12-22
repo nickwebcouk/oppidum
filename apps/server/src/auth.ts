@@ -1,7 +1,7 @@
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { APP_URL } from './config.ts';
-import { getEntity, qGet, qRun } from './db.ts';
-import { hashToken, nowIso, parseCookies, randomToken } from './util.ts';
+import { getEntity, qAll, qGet, qRun } from './db.ts';
+import { hashToken, nowIso, parseCookies, randomToken, verifyApiKeyToken } from './util.ts';
 import { newId, type ApiKeyScope, type MemberRecord } from '@oppidum/shared';
 
 export interface ApiKeyContext {
@@ -54,8 +54,10 @@ export function readApiKeyToken(req: FastifyRequest): string | null {
  *   grant admin API access plus household-wide data visibility.
  */
 export function resolveApiKeyToken(token: string): { device: any; member: MemberRecord; apiKey: ApiKeyContext } | null {
-  const row = qGet<any>('SELECT * FROM api_keys WHERE token_hash = ?', hashToken(token));
-  if (!row || row.revoked_at) return null;
+  if (!token || token.length > 300) return null;
+  const candidates = qAll<any>('SELECT * FROM api_keys WHERE token_prefix = ? AND revoked_at IS NULL', token.slice(0, 12));
+  const row = candidates.find((candidate) => verifyApiKeyToken(token, String(candidate.token_hash || '')));
+  if (!row) return null;
   if (row.expires_at && new Date(row.expires_at).getTime() <= Date.now()) return null;
   if (row.scope !== 'user' && row.scope !== 'admin') return null;
   const member = getEntity('member', row.member_id);

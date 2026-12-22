@@ -249,7 +249,7 @@ Full deployment notes: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 - **Front end:** React + Vite + TypeScript PWA, local IndexedDB mirror + coalescing outbox, installable with offline fallback.
 - **Back end:** Fastify + TypeScript + SQLite using Node's built-in `node:sqlite`. Single process, single container.
 - **Shared contract:** Zod schemas in `packages/shared`; `/api/version` reports the deployed commit.
-- **Security:** Argon2id passwords, invite-only registration, optional passkeys (WebAuthn) and TOTP 2FA with recovery codes, per-device session revocation, hashed personal/admin API keys, AES-256-GCM encrypted calendar credentials and secrets.
+- **Security:** Argon2id passwords, invite-only registration, optional passkeys (WebAuthn) and TOTP 2FA with recovery codes, per-device session revocation, scrypt-hashed personal/admin API keys, AES-256-GCM encrypted calendar credentials and secrets.
 - **No telemetry, no analytics, no third-party front-end scripts.** Outbound calls only happen for things you switch on: linked calendars, weather lookups and Web Push delivery.
 - **Backups:** automatic daily SQLite snapshot after 02:00 household time, 14 kept, downloadable from **Admin → Household & backups** (include the uploads folder in your host backups too).
 

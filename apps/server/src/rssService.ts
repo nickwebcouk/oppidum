@@ -1,4 +1,6 @@
 import { XMLParser } from 'fast-xml-parser';
+import { htmlToPlainText } from './htmlText.ts';
+import { sanitizeOutboundUrl } from './urlSafety.ts';
 
 export interface DisplayRssItem {
   id: string;
@@ -57,24 +59,11 @@ function xmlText(value: any): string {
   return '';
 }
 
-function decodeEntities(input: string): string {
-  const named: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
-  const codePoint = (n: number) => (Number.isFinite(n) && n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : ' ');
-  return input
-    .replace(/&#x([0-9a-f]+);/gi, (_m, hex) => codePoint(parseInt(hex, 16)))
-    .replace(/&#(\d+);/g, (_m, num) => codePoint(parseInt(num, 10)))
-    .replace(/&([a-z]+);/gi, (m, name) => named[String(name).toLowerCase()] ?? m);
-}
 
 function cleanText(value: any, maxLength: number): string {
-  let text = xmlText(value);
-  if (!text) return '';
-  text = text.replace(/<\s*(script|style)[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi, ' ');
-  text = text.replace(/<\s*br\s*\/?>/gi, ' ');
-  text = text.replace(/<\/?[a-z][^>]*>/gi, ' ');
-  text = decodeEntities(text);
-  // Entities can hide markup; strip tags once more after decoding.
-  text = text.replace(/<\/?[a-z][^>]*>/gi, ' ');
+  const raw = xmlText(value);
+  if (!raw) return '';
+  let text = htmlToPlainText(raw.slice(0, 20_000));
   text = text.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, ' ');
   text = text.replace(/\s+/g, ' ').trim();
   if (text.length > maxLength) text = `${text.slice(0, maxLength - 1).trimEnd()}…`;
@@ -184,7 +173,7 @@ export function parseRssFeedXml(xml: string, feedUrl: string): DisplayRssFeed {
 async function fetchFeedXml(url: string): Promise<string> {
   let res: Response;
   try {
-    res = await fetch(url, {
+    res = await fetch(sanitizeOutboundUrl(url), {
       headers: {
         Accept: 'application/rss+xml, application/atom+xml, application/xml;q=0.9, text/xml;q=0.8, */*;q=0.5',
         'User-Agent': 'Oppidum RSS Widget',

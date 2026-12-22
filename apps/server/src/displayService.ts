@@ -35,9 +35,8 @@ const PAIR_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const PAIRING_TTL_MS = 10 * 60_000;
 
 function pairingCode(): string {
-  const bytes = crypto.randomBytes(8);
   let raw = '';
-  for (let i = 0; i < 8; i++) raw += PAIR_CODE_ALPHABET[bytes[i]! % PAIR_CODE_ALPHABET.length];
+  for (let i = 0; i < 8; i++) raw += PAIR_CODE_ALPHABET[crypto.randomInt(0, PAIR_CODE_ALPHABET.length)];
   return `${raw.slice(0, 4)}-${raw.slice(4)}`;
 }
 

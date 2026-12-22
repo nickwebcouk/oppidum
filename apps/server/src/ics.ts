@@ -236,7 +236,7 @@ export function foldLine(line: string): string {
     }
   }
   if (current) chunks.push(current);
-  return chunks.join('\r\n ').replace(/\r\n /g, '\r\n ');
+  return chunks.join('\r\n ');
 }
 
 export function foldLines(lines: string[]): string {

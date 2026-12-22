@@ -128,6 +128,7 @@ CREATE TABLE IF NOT EXISTS api_keys (
   version INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS api_keys_member_idx ON api_keys(member_id);
+CREATE INDEX IF NOT EXISTS api_keys_prefix_idx ON api_keys(token_prefix);
 
 CREATE TABLE IF NOT EXISTS statuses (
   id TEXT PRIMARY KEY,
