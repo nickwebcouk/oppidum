@@ -34,7 +34,7 @@ export const DISPLAY_SHELL_HTML = `<!doctype html>
   <div id="pairing" role="dialog" aria-live="polite" aria-label="Pair this display">
     <div class="mark" aria-hidden="true">O</div>
     <h1>Pair this display</h1>
-    <p>Open this page on your TV or big screen. In Oppidum, an admin goes to <strong>Admin → Displays</strong>, approves this code and chooses whether it shows the household view or a member’s view.</p>
+    <p>Open this page on your TV or big screen. In Oppidum, an admin goes to <strong>Admin → Displays</strong>, approves this code and chooses whether it shows the household view or a member’s view. To add another screen to an existing display, open its slug link such as <code>/display/kitchen</code>.</p>
     <div class="code" id="pair-code">····-····</div>
     <div class="status" id="pair-status">Starting pairing…</div>
     <p class="hint" id="pair-hint"></p>
@@ -51,12 +51,28 @@ export const DISPLAY_SHELL_JS = `(() => {
   const codeEl = $('pair-code');
   const statusEl = $('pair-status');
   const hintEl = $('pair-hint');
-  const pendingKey = 'oppidum_display_pending';
   const tokenKey = 'oppidum_display_token_bigscreen';
   const entryUrl = '/display/app/index.html';
   let pollTimer = null;
   let pollBusy = false;
   let currentToken = null;
+
+  const slug = (() => {
+    const path = location.pathname.replace(/\\/+$/, '');
+    if (path === '/display' || path === '') return '';
+    const displayMatch = /^\\/display\\/([^/]+)$/.exec(path);
+    if (displayMatch) {
+      const raw = displayMatch[1];
+      if (raw === 'app' || raw === 'shell.js') return '';
+      try { return decodeURIComponent(raw).toLowerCase(); } catch { return ''; }
+    }
+    const rootMatch = /^\\/([^/]+)$/.exec(path);
+    if (rootMatch) {
+      try { return decodeURIComponent(rootMatch[1]).toLowerCase(); } catch { return ''; }
+    }
+    return '';
+  })();
+  const pendingKey = 'oppidum_display_pending' + (slug ? ':' + slug : '');
 
   async function api(path, opts = {}) {
     try {
@@ -102,12 +118,14 @@ export const DISPLAY_SHELL_JS = `(() => {
     showPairing();
     codeEl.textContent = '····-····';
     statusEl.className = 'status';
-    statusEl.textContent = 'Asking for a pairing code…';
+    statusEl.textContent = slug ? 'Asking to add this screen to ' + slug + '…' : 'Asking for a pairing code…';
     hintEl.textContent = '';
-    const res = await api('/api/display/pair/start', { method: 'POST', body: {} });
+    const res = await api('/api/display/pair/start', { method: 'POST', body: slug ? { slug } : {} });
     if (!res.ok) {
       statusEl.className = 'status err';
       statusEl.textContent = res.data.error || 'Could not start pairing. Retrying soon…';
+      hintEl.textContent = '';
+      if (res.status === 404 || res.status === 400) return;
       setTimeout(() => { if (!document.body.classList.contains('live')) void startPairing(); }, 8000);
       return;
     }
@@ -116,6 +134,7 @@ export const DISPLAY_SHELL_JS = `(() => {
       poll_token: res.data.poll_token,
       code: res.data.code,
       expires_at: res.data.expires_at,
+      target: res.data.target || null,
     };
     writePending(pending);
     showPending(pending);
@@ -125,8 +144,13 @@ export const DISPLAY_SHELL_JS = `(() => {
   function showPending(pending) {
     codeEl.textContent = pending.code;
     statusEl.className = 'status';
-    statusEl.textContent = 'Waiting for an admin to approve…';
-    hintEl.textContent = 'Approve this code in Oppidum under Admin → Displays.';
+    if (pending.target) {
+      statusEl.textContent = 'Waiting for an admin to approve this screen for ' + pending.target.name + '…';
+      hintEl.textContent = 'Approve this request in Oppidum under Admin → Displays for ' + pending.target.name + '.';
+    } else {
+      statusEl.textContent = 'Waiting for an admin to approve…';
+      hintEl.textContent = 'Approve this code in Oppidum under Admin → Displays.';
+    }
   }
 
   async function pollOnce() {
@@ -175,6 +199,7 @@ export const DISPLAY_SHELL_JS = `(() => {
   async function verifyAndLaunch(token) {
     const res = await api('/api/display/me', { headers: { Authorization: 'Bearer ' + token } });
     if (res.ok) {
+      if (slug && res.data && res.data.display && res.data.display.slug && res.data.display.slug !== slug) return false;
       launchDisplay(token);
       return true;
     }

@@ -476,6 +476,19 @@ CREATE TABLE IF NOT EXISTS photo_sources (
   version INTEGER NOT NULL DEFAULT 1
 );
 
+CREATE TABLE IF NOT EXISTS display_profiles (
+  id TEXT PRIMARY KEY,
+  addon_id TEXT NOT NULL,
+  name TEXT NOT NULL,
+  slug TEXT NOT NULL UNIQUE,
+  view_member_id TEXT,
+  board_config TEXT,
+  board_rotation TEXT,
+  orientation TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS display_pairings (
   id TEXT PRIMARY KEY,
   code TEXT NOT NULL UNIQUE,
@@ -504,7 +517,8 @@ CREATE TABLE IF NOT EXISTS display_tokens (
   revoked_at TEXT,
   board_config TEXT,
   board_rotation TEXT,
-  orientation TEXT
+  orientation TEXT,
+  profile_id TEXT
 );
 CREATE TABLE IF NOT EXISTS display_boards (
   id TEXT PRIMARY KEY,
@@ -550,6 +564,8 @@ for (const ddl of [
   'ALTER TABLE display_tokens ADD COLUMN board_config TEXT',
   'ALTER TABLE display_tokens ADD COLUMN board_rotation TEXT',
   'ALTER TABLE display_tokens ADD COLUMN orientation TEXT',
+  'ALTER TABLE display_tokens ADD COLUMN profile_id TEXT',
+  'ALTER TABLE display_pairings ADD COLUMN profile_id TEXT',
 ]) {
   try {
     db.exec(ddl);

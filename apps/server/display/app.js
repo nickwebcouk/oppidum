@@ -11,6 +11,7 @@
     lastOk: null,
     preview: false,
     clockNodes: [],
+    weatherNodes: [],
     photoTimers: [],
     photoPositions: {},
     photoOrders: {},
@@ -19,8 +20,8 @@
     currentDark: false,
   };
   const FALLBACK_COLORS = { bg: '#FFF4DC', panel: '#FFFCF5', ink: '#1C2742', muted: '#5E6678', accent: '#FFC83D', line: '#E7D9BE' };
-  const WIDGET_ICONS = { clock: '🕒', agenda: '📅', month: '🗓️', tasks: '✅', list: '🛒', weather: '🌤️', photos: '🖼️' };
-  const WIDGET_NAMES = { clock: 'Clock', agenda: 'Up next', month: 'Month calendar', tasks: 'Tasks', list: 'Lists', weather: 'Weather', photos: 'Photos' };
+  const WIDGET_ICONS = { clock: '🕒', agenda: '📅', month: '🗓️', tasks: '✅', list: '🛒', weather: '🌤️', photos: '🖼️', rss: '📰' };
+  const WIDGET_NAMES = { clock: 'Clock', agenda: 'Up next', month: 'Month calendar', tasks: 'Tasks', list: 'Lists', weather: 'Weather', photos: 'Photos', rss: 'RSS feed' };
   const WEEKDAY_SHORT_MON = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
   const WEEKDAY_SHORT_SUN = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
@@ -442,6 +443,42 @@
       wrap.appendChild(el('div', { class: 'bs-weather-loc', text: w.location || '' }));
     }
     section.appendChild(wrap);
+    if (w) state.weatherNodes.push(wrap);
+  }
+
+  function fitWeatherWidgets() {
+    for (const wrap of state.weatherNodes || []) {
+      const children = Array.from(wrap.children);
+      const availableHeight = wrap.clientHeight;
+      if (!children.length || availableHeight <= 0) continue;
+      const setScale = (scale) => wrap.style.setProperty('--weather-fit', String(Math.round(scale * 100) / 100));
+      const fits = () => {
+        const style = getComputedStyle(wrap);
+        const gap = parseFloat(style.rowGap || style.gap || '0') || 0;
+        let total = gap * Math.max(0, children.length - 1);
+        for (const child of children) {
+          const cs = getComputedStyle(child);
+          total += child.getBoundingClientRect().height + (parseFloat(cs.marginTop) || 0) + (parseFloat(cs.marginBottom) || 0);
+        }
+        return total <= availableHeight + 0.5;
+      };
+      setScale(1);
+      if (fits()) continue;
+      let lo = 0.25;
+      let hi = 1;
+      let best = lo;
+      for (let i = 0; i < 8; i++) {
+        const mid = (lo + hi) / 2;
+        setScale(mid);
+        if (fits()) {
+          best = mid;
+          lo = mid;
+        } else {
+          hi = mid;
+        }
+      }
+      setScale(best);
+    }
   }
 
   // ------------------------------ Photos ----------------------------------
@@ -513,12 +550,51 @@
     section.appendChild(wrap);
   }
 
+  function renderRssWidget(section, widget, data) {
+    const cfg = Object.assign({ url: '', title: '', maxItems: 8, showSummary: true, showDate: true, refreshMinutes: 15 }, widget.config || {});
+    const url = typeof cfg.url === 'string' ? cfg.url.trim() : '';
+    const feed = url ? (data.rss_feeds || []).find((f) => f && f.url === url) : null;
+    const heading = String(cfg.title || (feed && feed.title) || 'RSS feed').trim() || 'RSS feed';
+    addWidgetHead(section, WIDGET_ICONS.rss + ' ' + heading, feed && Array.isArray(feed.items) && feed.items.length ? String(feed.items.length) : '');
+    const body = el('div', { class: 'bs-widget-body bs-rss' });
+    if (!url) {
+      body.appendChild(el('div', { class: 'bs-empty', text: 'Add a feed URL in Oppidum → Admin → Displays → Edit board.' }));
+      section.appendChild(body);
+      return;
+    }
+    if (!feed) {
+      body.appendChild(el('div', { class: 'bs-empty', text: 'Loading feed…' }));
+      section.appendChild(body);
+      return;
+    }
+    const maxItems = clampInt(cfg.maxItems, 1, 20, 8);
+    const items = Array.isArray(feed.items) ? feed.items.slice(0, maxItems) : [];
+    if (!items.length) {
+      body.appendChild(el('div', { class: 'bs-empty', text: feed.error || 'No items in this feed yet.' }));
+      section.appendChild(body);
+      return;
+    }
+    for (const item of items) {
+      const children = [];
+      if (cfg.showDate && item.published_at) {
+        const key = localDateKey(item.published_at, tz());
+        const label = key === todayKey() ? 'Today · ' + fmtTime(item.published_at) : fmtDayMonth(item.published_at);
+        if (label) children.push(el('div', { class: 'bs-rss-meta', text: label }));
+      }
+      children.push(el('div', { class: 'bs-rss-title', text: item.title || '(untitled)' }));
+      if (cfg.showSummary && item.summary) children.push(el('div', { class: 'bs-rss-summary', text: item.summary }));
+      body.appendChild(el('div', { class: 'bs-rss-item' }, children));
+    }
+    section.appendChild(body);
+  }
+
   // ------------------------------ Board -----------------------------------
   function renderBoard() {
     const grid = $('board-grid');
     const data = state.snapshot;
     if (!grid || !data) return;
     state.clockNodes = [];
+    state.weatherNodes = [];
     if (Array.isArray(state.photoTimers)) {
       for (const timer of state.photoTimers) clearInterval(timer);
     }
@@ -542,11 +618,13 @@
         case 'list': renderListWidget(section, widget, data); break;
         case 'weather': renderWeatherWidget(section, widget, data); break;
         case 'photos': renderPhotosWidget(section, widget, data); break;
+        case 'rss': renderRssWidget(section, widget, data); break;
         default: break;
       }
       grid.appendChild(section);
     }
     updateClocks();
+    fitWeatherWidgets();
   }
 
   function rotationIntervalMs() {

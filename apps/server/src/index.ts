@@ -8,6 +8,8 @@ import { HOST, MAX_UPLOAD_BYTES, PORT, WEB_DIST } from './config.ts';
 import { registerSecurityHeaders } from './headers.ts';
 import { HttpError } from './errors.ts';
 import { registerRoutes } from './routes.ts';
+import { findDisplayProfileBySlug } from './displayService.ts';
+import { DISPLAY_SHELL_HTML } from './displayShell.ts';
 import { startScheduler } from './scheduler.ts';
 
 const app = Fastify({
@@ -82,6 +84,11 @@ app.setNotFoundHandler((req, reply) => {
   const url = req.url || '';
   if (url.startsWith('/api/') || url.startsWith('/feeds/') || req.method !== 'GET') {
     return reply.code(404).send({ error: 'Not found.', code: 'NOT_FOUND' });
+  }
+  const pathname = url.split('?')[0] || '';
+  const shortSlug = /^\/([a-z0-9][a-z0-9-]{0,39})\/?$/.exec(pathname);
+  if (shortSlug && findDisplayProfileBySlug(shortSlug[1]!)) {
+    return reply.header('Cache-Control', 'no-cache').header('Content-Type', 'text/html; charset=utf-8').send(DISPLAY_SHELL_HTML);
   }
   if (hasWeb) {
     return reply.header('Cache-Control', 'no-cache').type('text/html; charset=utf-8').send(fs.readFileSync(path.join(WEB_DIST, 'index.html')));

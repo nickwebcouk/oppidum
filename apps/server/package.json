@@ -8,7 +8,7 @@
     "dev": "tsx watch src/index.ts",
     "start": "tsx src/index.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "node --import tsx --test src/ics.test.ts src/weather.test.ts src/security.test.ts src/api-security.test.ts src/api-keys.test.ts src/calendar-admin.test.ts src/categories.test.ts src/display.test.ts src/calendar-oauth.test.ts src/board.test.ts src/share.test.ts src/photo.test.ts"
+    "test": "node --import tsx --test src/ics.test.ts src/weather.test.ts src/security.test.ts src/api-security.test.ts src/api-keys.test.ts src/calendar-admin.test.ts src/categories.test.ts src/display.test.ts src/calendar-oauth.test.ts src/board.test.ts src/share.test.ts src/photo.test.ts src/rss.test.ts src/display-slug.test.ts"
   },
   "dependencies": {
     "@fastify/cookie": "^11.1.6",

@@ -80,6 +80,44 @@ test('board config: defaults, validation, save, snapshot, preview, copy/paste no
     rotatedBack.map(({ id, type, x, y, w, h }) => ({ id, type, x, y, w, h })),
     landscapeDefault.widgets.map(({ id, type, x, y, w, h }) => ({ id, type, x, y, w, h })),
   );
+
+  // A full landscape board whose short Up next widget would violate its 3×2 minimum
+  // after a simple rotation is auto-arranged/shrunk into the portrait grid.
+  const fullLandscape = {
+    version: 1 as const,
+    theme: { preset: 'sunny' },
+    widgets: [
+      { id: 'fit-tasks', type: 'tasks' as const, x: 8, y: 5, w: 4, h: 3, config: {} },
+      { id: 'fit-clock', type: 'clock' as const, x: 8, y: 0, w: 4, h: 2, config: {} },
+      { id: 'fit-list', type: 'list' as const, x: 8, y: 2, w: 4, h: 3, config: {} },
+      { id: 'fit-month', type: 'month' as const, x: 0, y: 0, w: 8, h: 6, config: {} },
+      { id: 'fit-weather', type: 'weather' as const, x: 0, y: 6, w: 4, h: 2, config: {} },
+      { id: 'fit-agenda', type: 'agenda' as const, x: 4, y: 6, w: 4, h: 2, config: {} },
+    ],
+  };
+  const fittedPortrait = normalizeBoardConfig(
+    { ...fullLandscape, widgets: rotateBoardWidgets(fullLandscape.widgets, 'landscape', 'portrait') },
+    'portrait',
+  );
+  assert.equal(fittedPortrait.widgets.length, 6);
+  assert.ok(fittedPortrait.widgets.every((w) => w.x >= 0 && w.y >= 0 && w.x + w.w <= 8 && w.y + w.h <= 12));
+  const fittedBack = normalizeBoardConfig(
+    { ...fullLandscape, widgets: rotateBoardWidgets(fittedPortrait.widgets, 'portrait', 'landscape') },
+    'landscape',
+  );
+  assert.equal(fittedBack.widgets.length, 6);
+
+  // An impossible full board reports a clear auto-fit error instead of a misleading min-size error.
+  const impossible = Array.from({ length: 16 }, (_, i) => ({
+    id: `fit-impossible-${i}`,
+    type: 'agenda' as const,
+    x: (i % 4) * 3,
+    y: Math.floor(i / 4) * 2,
+    w: 3,
+    h: 2,
+    config: {},
+  }));
+  assert.throws(() => rotateBoardWidgets(impossible, 'landscape', 'portrait'), /Could not rearrange the widgets/);
   assert.throws(
     () => normalizeBoardConfig({ ...portraitDefault, widgets: [{ id: 'oob', type: 'clock', x: 8, y: 0, w: 2, h: 1, config: {} }] }, 'portrait'),
     /does not fit on the 8×12 board/,

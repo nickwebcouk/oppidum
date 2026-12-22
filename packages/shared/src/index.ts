@@ -751,7 +751,7 @@ export function resolveBoardTheme(input: unknown): BoardTheme {
   };
 }
 
-export type BoardWidgetType = 'clock' | 'agenda' | 'month' | 'tasks' | 'list' | 'weather' | 'photos';
+export type BoardWidgetType = 'clock' | 'agenda' | 'month' | 'tasks' | 'list' | 'weather' | 'photos' | 'rss';
 
 export interface BoardWidget {
   id: string;
@@ -936,6 +936,17 @@ export const BOARD_WIDGET_DEFS: BoardWidgetDef[] = [
     defaultH: 3,
     defaultConfig: { sourceId: '', albumId: '', interval: 15, fit: 'cover', shuffle: true },
   },
+  {
+    type: 'rss',
+    name: 'RSS feed',
+    description: 'Latest headlines from an RSS or Atom feed, such as BBC News.',
+    icon: '📰',
+    minW: 3,
+    minH: 2,
+    defaultW: 4,
+    defaultH: 4,
+    defaultConfig: { url: '', title: '', maxItems: 8, showSummary: true, showDate: true, refreshMinutes: 15 },
+  },
 ];
 
 export function getBoardWidgetDef(type: unknown): BoardWidgetDef | undefined {
@@ -1014,6 +1025,31 @@ export function normalizeWidgetConfig(type: BoardWidgetType, input: unknown): Re
         interval: clampInt(raw.interval, 5, 3600, 15, 'Photo interval'),
         fit: raw.fit === 'contain' ? 'contain' : 'cover',
         shuffle: boolValue(raw.shuffle, true),
+      };
+    }
+    case 'rss': {
+      const rawUrl = typeof raw.url === 'string' ? raw.url.trim() : '';
+      let url = '';
+      if (rawUrl) {
+        if (rawUrl.length > 500) throw new Error('RSS feed URL is too long.');
+        const URLCtor = (globalThis as any).URL;
+        let parsed: any;
+        try {
+          parsed = new URLCtor(rawUrl);
+        } catch {
+          throw new Error('RSS feed URL must be a valid http:// or https:// address.');
+        }
+        if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') throw new Error('RSS feed URL must start with http:// or https://.');
+        if (parsed.username || parsed.password) throw new Error('RSS feed URL must not include a username or password.');
+        url = parsed.toString();
+      }
+      return {
+        url,
+        title: typeof raw.title === 'string' ? raw.title.trim().slice(0, 80) : '',
+        maxItems: clampInt(raw.maxItems, 1, 20, 8, 'RSS max items'),
+        showSummary: boolValue(raw.showSummary, true),
+        showDate: boolValue(raw.showDate, true),
+        refreshMinutes: clampInt(raw.refreshMinutes, 5, 120, 15, 'RSS refresh minutes'),
       };
     }
   }
@@ -1144,17 +1180,200 @@ function presetWidget(
   };
 }
 
+interface AutoFitSize {
+  w: number;
+  h: number;
+}
+
+interface AutoFitItem extends AutoFitSize {
+  index: number;
+  desiredX: number;
+  desiredY: number;
+}
+
+function chooseAutoFitSize(widget: BoardWidget, def: BoardWidgetDef, rotatedW: number, rotatedH: number, cols: number, rows: number): AutoFitSize | null {
+  if (rotatedW >= def.minW && rotatedH >= def.minH && rotatedW <= cols && rotatedH <= rows) return { w: rotatedW, h: rotatedH };
+  const maxArea = widget.w * widget.h;
+  let best: (AutoFitSize & { area: number; dist: number }) | null = null;
+  const maxW = Math.min(cols, Math.floor(maxArea / def.minH));
+  for (let w = def.minW; w <= maxW; w++) {
+    const maxH = Math.min(rows, Math.floor(maxArea / w));
+    for (let h = def.minH; h <= maxH; h++) {
+      const area = w * h;
+      const dist = Math.abs(w - rotatedW) + Math.abs(h - rotatedH);
+      if (
+        !best ||
+        area > best.area ||
+        (area === best.area && dist < best.dist) ||
+        (area === best.area && dist === best.dist && (w < best.w || (w === best.w && h < best.h)))
+      ) {
+        best = { w, h, area, dist };
+      }
+    }
+  }
+  return best ? { w: best.w, h: best.h } : null;
+}
+
+function packWithOrder(order: number[], items: AutoFitItem[], cols: number, rows: number): { placements: Array<{ x: number; y: number }>; score: number } | null {
+  const occupied = new Uint8Array(cols * rows);
+  const placements: Array<{ x: number; y: number }> = new Array(items.length);
+  let score = 0;
+  for (const idx of order) {
+    const item = items[idx]!;
+    let best: { x: number; y: number } | null = null;
+    let bestScore = Number.POSITIVE_INFINITY;
+    for (let y = 0; y <= rows - item.h; y++) {
+      for (let x = 0; x <= cols - item.w; x++) {
+        const candidateScore = Math.abs(x - item.desiredX) + Math.abs(y - item.desiredY);
+        if (candidateScore >= bestScore) continue;
+        let free = true;
+        for (let yy = y; yy < y + item.h && free; yy++) {
+          const rowOffset = yy * cols;
+          for (let xx = x; xx < x + item.w; xx++) {
+            if (occupied[rowOffset + xx]) {
+              free = false;
+              break;
+            }
+          }
+        }
+        if (!free) continue;
+        best = { x, y };
+        bestScore = candidateScore;
+      }
+    }
+    if (!best) return null;
+    for (let yy = best.y; yy < best.y + item.h; yy++) {
+      for (let xx = best.x; xx < best.x + item.w; xx++) occupied[yy * cols + xx] = 1;
+    }
+    placements[idx] = best;
+    score += bestScore;
+  }
+  return { placements, score };
+}
+
+function packAutoFitItems(items: AutoFitItem[], cols: number, rows: number): { placements: Array<{ x: number; y: number }>; score: number } | null {
+  const indices = items.map((_, i) => i);
+  const orders: number[][] = [];
+  const seen = new Set<string>();
+  const addOrder = (order: number[]) => {
+    const key = order.join(',');
+    if (seen.has(key)) return;
+    seen.add(key);
+    orders.push(order);
+  };
+  const area = (i: number) => items[i]!.w * items[i]!.h;
+  addOrder([...indices].sort((a, b) => items[a]!.desiredY - items[b]!.desiredY || items[a]!.desiredX - items[b]!.desiredX));
+  addOrder([...indices].sort((a, b) => items[a]!.desiredX - items[b]!.desiredX || items[a]!.desiredY - items[b]!.desiredY));
+  addOrder([...indices].sort((a, b) => area(b) - area(a) || items[a]!.desiredY - items[b]!.desiredY || items[a]!.desiredX - items[b]!.desiredX));
+  addOrder([...indices].sort((a, b) => area(b) - area(a) || items[a]!.desiredX - items[b]!.desiredX || items[a]!.desiredY - items[b]!.desiredY));
+  addOrder([...indices].sort((a, b) => items[b]!.h - items[a]!.h || items[b]!.w - items[a]!.w || items[a]!.desiredY - items[b]!.desiredY || items[a]!.desiredX - items[b]!.desiredX));
+  addOrder([...indices].sort((a, b) => items[b]!.w - items[a]!.w || items[b]!.h - items[a]!.h || items[a]!.desiredX - items[b]!.desiredX || items[a]!.desiredY - items[b]!.desiredY));
+  addOrder([...indices].sort((a, b) => items[a]!.desiredX + items[a]!.desiredY - (items[b]!.desiredX + items[b]!.desiredY)));
+  let best: { placements: Array<{ x: number; y: number }>; score: number } | null = null;
+  for (const order of orders) {
+    const packed = packWithOrder(order, items, cols, rows);
+    if (packed && (!best || packed.score < best.score)) best = packed;
+  }
+  return best;
+}
+
+function autoFitRotatedWidgets(
+  widgets: BoardWidget[],
+  defs: BoardWidgetDef[],
+  rotatedPositions: Array<{ x: number; y: number }>,
+  cols: number,
+  rows: number,
+): BoardWidget[] | null {
+  const initialSizes: AutoFitSize[] = [];
+  for (const [index, widget] of widgets.entries()) {
+    const def = defs[index]!;
+    const size = chooseAutoFitSize(widget, def, widget.h, widget.w, cols, rows);
+    if (!size) return null;
+    initialSizes.push(size);
+  }
+  const sizeKey = (sizes: AutoFitSize[]) => sizes.map((size) => `${size.w}x${size.h}`).join('|');
+  interface SearchState {
+    sizes: AutoFitSize[];
+    cost: number;
+  }
+  const queue: SearchState[] = [{ sizes: initialSizes, cost: 0 }];
+  const seen = new Set<string>([sizeKey(initialSizes)]);
+  let attempts = 0;
+  while (queue.length && attempts < 240) {
+    let bestIndex = 0;
+    for (let i = 1; i < queue.length; i++) {
+      if (queue[i]!.cost < queue[bestIndex]!.cost) bestIndex = i;
+    }
+    const state = queue.splice(bestIndex, 1)[0]!;
+    attempts++;
+    const items: AutoFitItem[] = state.sizes.map((size, index) => ({
+      index,
+      w: size.w,
+      h: size.h,
+      desiredX: rotatedPositions[index]!.x,
+      desiredY: rotatedPositions[index]!.y,
+    }));
+    const packed = packAutoFitItems(items, cols, rows);
+    if (packed) {
+      return widgets.map((widget, index) => ({
+        ...widget,
+        x: packed.placements[index]!.x,
+        y: packed.placements[index]!.y,
+        w: state.sizes[index]!.w,
+        h: state.sizes[index]!.h,
+        config: { ...widget.config },
+      }));
+    }
+    for (let index = 0; index < state.sizes.length; index++) {
+      const current = state.sizes[index]!;
+      const def = defs[index]!;
+      if (current.w > def.minW) {
+        const next = state.sizes.map((size) => ({ ...size }));
+        next[index]!.w = current.w - 1;
+        const key = sizeKey(next);
+        if (!seen.has(key)) {
+          seen.add(key);
+          queue.push({ sizes: next, cost: state.cost + current.h });
+        }
+      }
+      if (current.h > def.minH) {
+        const next = state.sizes.map((size) => ({ ...size }));
+        next[index]!.h = current.h - 1;
+        const key = sizeKey(next);
+        if (!seen.has(key)) {
+          seen.add(key);
+          queue.push({ sizes: next, cost: state.cost + current.w });
+        }
+      }
+    }
+  }
+  return null;
+}
+
 export function rotateBoardWidgets(widgets: BoardWidget[], fromInput: unknown, toInput: unknown): BoardWidget[] {
   const from = normalizeBoardOrientation(fromInput);
   const to = normalizeBoardOrientation(toInput);
   if (from === to) return widgets.map((w) => ({ ...w, config: { ...w.config } }));
   const fromDims = boardOrientationDims(from);
-  return widgets.map((w) => {
+  const toDims = boardOrientationDims(to);
+  const rotated = widgets.map((w) => {
     if (from === 'landscape' && to === 'portrait') {
       return { ...w, x: fromDims.rows - (w.y + w.h), y: w.x, w: w.h, h: w.w, config: { ...w.config } };
     }
     return { ...w, x: w.y, y: fromDims.cols - (w.x + w.w), w: w.h, h: w.w, config: { ...w.config } };
   });
+  const defs = rotated.map((w) => getBoardWidgetDef(w.type));
+  if (defs.some((def, index) => !def || def.minW > toDims.cols || def.minH > toDims.rows)) {
+    throw new Error(`These widgets cannot fit on the ${toDims.cols}×${toDims.rows} ${to} board.`);
+  }
+  const widgetDefs = defs as BoardWidgetDef[];
+  const validSimpleRotation = rotated.every((w, index) => w.w >= widgetDefs[index]!.minW && w.h >= widgetDefs[index]!.minH);
+  if (validSimpleRotation) return rotated;
+  const fitted = autoFitRotatedWidgets(widgets, widgetDefs, rotated.map((w) => ({ x: w.x, y: w.y })), toDims.cols, toDims.rows);
+  if (!fitted) {
+    throw new Error(`Could not rearrange the widgets to fit the ${to} board — try resizing or removing a widget first.`);
+  }
+  return fitted;
 }
 
 export function boardPresetWidgets(presetId: string, orientationInput: unknown = 'landscape'): BoardWidget[] {

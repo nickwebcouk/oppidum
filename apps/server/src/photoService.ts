@@ -480,6 +480,8 @@ export function displayAllowsPhotoAlbum(displayId: string, sourceId: string, alb
   const configs: string[] = [];
   const boards = qAll<any>('SELECT config FROM display_boards WHERE display_id = ?', displayId);
   for (const row of boards) if (row?.config) configs.push(row.config);
+  const profile = qGet<any>('SELECT board_config FROM display_profiles WHERE id = ?', displayId);
+  if (profile?.board_config) configs.push(profile.board_config);
   const token = qGet<any>('SELECT board_config FROM display_tokens WHERE id = ?', displayId);
   if (token?.board_config) configs.push(token.board_config);
   for (const raw of configs) {

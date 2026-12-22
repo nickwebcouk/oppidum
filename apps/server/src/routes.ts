@@ -124,9 +124,13 @@ import {
   getDisplayBoardLibrary,
   listDisplayPairings,
   listDisplayTokens,
+  moveDisplayDevice,
   normalizeDisplayBoard,
   pollDisplayPairing,
+  renameDisplayProfile,
+  resolveAdminDisplayProfile,
   resolveDisplayToken,
+  revokeDisplayDevice,
   revokeDisplayToken,
   saveDisplayBoard,
   saveDisplayBoardLibrary,
@@ -459,6 +463,8 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
       .send(DISPLAY_SHELL_JS),
   );
 
+  app.get('/display/:slug', sendDisplayShell);
+
   app.get('/display/app/*', async (req, reply) => {
     const splat = String((req.params as any)['*'] || '');
     const asset = resolveDisplayAsset(splat || 'index.html');
@@ -474,10 +480,12 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
 
   app.post('/api/display/pair/start', async (req, reply) => {
     requireRate(req, 'display-pair-start', 30, 10 * 60_000);
-    const body = z.object({ addon_id: z.string().optional(), name: z.string().trim().max(80).optional() }).parse(req.body || {});
+    const body = z
+      .object({ addon_id: z.string().optional(), name: z.string().trim().max(80).optional(), slug: z.string().trim().max(80).optional() })
+      .parse(req.body || {});
     if (body.addon_id && body.addon_id !== CORE_DISPLAY_ID) throw notFound('Display not found.');
     reply.header('Cache-Control', 'no-store');
-    return startDisplayPairing(body.name);
+    return startDisplayPairing(body.name, body.slug);
   });
 
   app.post('/api/display/pair/poll', async (req, reply) => {
@@ -511,9 +519,12 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
         timezone: getSetting<string>('timezone', 'UTC'),
       },
       display: {
-        id: ctx.token.id,
-        name: ctx.token.name,
-        view_member_id: ctx.token.view_member_id || null,
+        id: ctx.profile.id,
+        name: ctx.profile.name,
+        slug: ctx.profile.slug,
+        device_id: ctx.device?.id || null,
+        device_name: ctx.device?.name || null,
+        view_member_id: ctx.profile.view_member_id || null,
         view_member_name: ctx.viewMember?.name || null,
       },
     };
@@ -535,8 +546,10 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     const { displayId, sourceId, albumId, assetId } = P(req) as Record<string, string>;
     const sig = typeof req.query === 'object' && req.query && typeof (req.query as any).sig === 'string' ? String((req.query as any).sig) : '';
     if (!verifyPhotoMediaSig(displayId, sourceId, albumId, sig)) throw notFound('Photo not found.');
-    const display = qGet<any>('SELECT id, addon_id, revoked_at FROM display_tokens WHERE id = ?', displayId);
-    if (!display || display.revoked_at || display.addon_id !== CORE_DISPLAY_ID) throw notFound('Photo not found.');
+    const profile = qGet<any>('SELECT id FROM display_profiles WHERE id = ? AND addon_id = ?', displayId, CORE_DISPLAY_ID);
+    if (!profile) throw notFound('Photo not found.');
+    const activeDevice = qGet<any>('SELECT id FROM display_tokens WHERE profile_id = ? AND revoked_at IS NULL LIMIT 1', displayId);
+    if (!activeDevice) throw notFound('Photo not found.');
     if (!displayAllowsPhotoAlbum(displayId, sourceId, albumId)) throw notFound('Photo not found.');
     const media = await readCachedPhoto(sourceId, albumId, assetId);
     if (!media) throw notFound('Photo not found.');
@@ -2313,7 +2326,11 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
   app.post('/api/admin/display-pairings/:id/approve', async (req, reply) => {
     if (!authAdmin(req, reply)) return reply;
     const body = z
-      .object({ name: z.string().trim().max(80).optional(), view_member_id: z.string().trim().min(1).max(80).nullable().optional() })
+      .object({
+        name: z.string().trim().max(80).optional(),
+        view_member_id: z.string().trim().min(1).max(80).nullable().optional(),
+        profile_id: z.string().trim().min(1).max(80).nullable().optional(),
+      })
       .parse(req.body || {});
     const result = approveDisplayPairing(P(req).id, body);
     announce();
@@ -2330,10 +2347,34 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     return { displays: listDisplayTokens() };
   });
 
+  app.patch('/api/admin/displays/:id', async (req, reply) => {
+    if (!authAdmin(req, reply)) return reply;
+    const body = z
+      .object({ name: z.string().trim().max(80).optional(), slug: z.string().trim().max(80).optional() })
+      .parse(req.body || {});
+    const display = renameDisplayProfile(P(req).id, body);
+    announce();
+    return { ok: true, display };
+  });
+
+  app.delete('/api/admin/displays/:id/devices/:deviceId', async (req, reply) => {
+    if (!authAdmin(req, reply)) return reply;
+    const result = revokeDisplayDevice(P(req).id, P(req).deviceId);
+    announce();
+    return result;
+  });
+
+  app.post('/api/admin/displays/:id/devices/:deviceId/move', async (req, reply) => {
+    if (!authAdmin(req, reply)) return reply;
+    const body = z.object({ profile_id: z.string().trim().min(1).max(80) }).parse(req.body || {});
+    const display = moveDisplayDevice(P(req).id, P(req).deviceId, body.profile_id);
+    announce();
+    return { ok: true, display };
+  });
+
   app.get('/api/admin/displays/:id/board', async (req, reply) => {
     if (!authAdmin(req, reply)) return reply;
-    const row = qGet<any>('SELECT * FROM display_tokens WHERE id = ?', P(req).id);
-    if (!row) throw notFound('Display not found.');
+    const row = resolveAdminDisplayProfile(P(req).id);
     const library = getDisplayBoardLibrary(row);
     return {
       board: library.boards[0]?.config || null,
@@ -2364,8 +2405,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
 
   app.post('/api/admin/displays/:id/preview', async (req, reply) => {
     if (!authAdmin(req, reply)) return reply;
-    const row = qGet<any>('SELECT * FROM display_tokens WHERE id = ? AND addon_id = ?', P(req).id, CORE_DISPLAY_ID);
-    if (!row) throw notFound('Display not found.');
+    const row = resolveAdminDisplayProfile(P(req).id);
     let viewMember: any = null;
     if (row.view_member_id) {
       viewMember = getEntity('member', row.view_member_id);
@@ -2380,7 +2420,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     const orientation = body.orientation === 'portrait' || body.orientation === 'landscape' ? body.orientation : displayOrientationForRow(row);
     const boardOverride = body.board !== undefined ? normalizeDisplayBoard(body.board, orientation) : undefined;
     const snapshot = await buildDisplaySnapshotWithWeather(
-      { token: row, viewMember },
+      { token: row, device: row, profile: row, viewMember },
       { ...(boardOverride !== undefined ? { board: boardOverride } : {}), orientation },
     );
     reply.header('Cache-Control', 'no-store');

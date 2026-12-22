@@ -22,11 +22,13 @@ import {
 } from '@oppidum/shared';
 import { CORE_DISPLAY_ID, CORE_DISPLAY_NAME } from './displayApp.ts';
 import { currentSeq, decodeRow, getEntity, getSetting, qAll, qGet, qRun, toClientRecord, transaction } from './db.ts';
-import { HttpError, badRequest, notFound } from './errors.ts';
+import { HttpError, badRequest, conflict, notFound } from './errors.ts';
 import { publicMember } from './auth.ts';
 import { fetchSolarTimes, fetchWeather } from './weather.ts';
 import { buildDisplayPhotoAlbums } from './photoService.ts';
+import { buildDisplayRssFeeds, type DisplayRssFeed } from './rssService.ts';
 import { resolveWeatherLocation } from './locationService.ts';
+import { normalizeDisplaySlugInput, uniqueDisplaySlug } from './displaySlugs.ts';
 import { decryptSecret, encryptSecret, hashToken, nowIso, randomToken } from './util.ts';
 
 const PAIR_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -43,16 +45,66 @@ function cleanExpiredPairings(): void {
   qRun("DELETE FROM display_pairings WHERE expires_at <= ? OR status = 'claimed'", nowIso());
 }
 
-export function startDisplayPairing(deviceName?: string) {
+let displayProfilesEnsured = false;
+
+/** Create display profiles for pre-profile installs (one profile per existing display token). */
+export function ensureDisplayProfiles(): void {
+  if (displayProfilesEnsured && !qGet<any>('SELECT id FROM display_tokens WHERE profile_id IS NULL LIMIT 1')) return;
+  displayProfilesEnsured = true;
+  const profiles = qAll<any>('SELECT * FROM display_profiles');
+  const byId = new Map<string, any>(profiles.map((p) => [p.id, p]));
+  const usedSlugs = new Set<string>(profiles.map((p) => String(p.slug || '').toLowerCase()).filter(Boolean));
+  const tokens = qAll<any>('SELECT * FROM display_tokens WHERE addon_id = ?', CORE_DISPLAY_ID);
+  if (!tokens.length) return;
+  transaction(() => {
+    for (const row of tokens) {
+      let profileId = typeof row.profile_id === 'string' && row.profile_id ? row.profile_id : row.id;
+      if (byId.has(profileId)) {
+        if (row.profile_id !== profileId) qRun('UPDATE display_tokens SET profile_id = ? WHERE id = ?', profileId, row.id);
+        continue;
+      }
+      const slug = uniqueDisplaySlug(row.name || CORE_DISPLAY_NAME, usedSlugs);
+      usedSlugs.add(slug);
+      const ts = row.created_at || nowIso();
+      qRun(
+        `INSERT INTO display_profiles (id, addon_id, name, slug, view_member_id, board_config, board_rotation, orientation, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        profileId,
+        row.addon_id || CORE_DISPLAY_ID,
+        row.name || CORE_DISPLAY_NAME,
+        slug,
+        row.view_member_id || null,
+        row.board_config || null,
+        row.board_rotation || null,
+        row.orientation || null,
+        ts,
+        row.updated_at || ts,
+      );
+      qRun('UPDATE display_tokens SET profile_id = ? WHERE id = ?', profileId, row.id);
+      byId.set(profileId, { id: profileId, name: row.name || CORE_DISPLAY_NAME, slug });
+    }
+  });
+}
+
+export function startDisplayPairing(deviceName?: string, slug?: string) {
+  ensureDisplayProfiles();
   cleanExpiredPairings();
+  let target: any = null;
+  if (slug !== undefined && slug !== null && String(slug).trim()) {
+    const normalized = String(slug).trim().toLowerCase();
+    target = qGet<any>('SELECT * FROM display_profiles WHERE lower(slug) = ?', normalized);
+    if (!target) {
+      throw new HttpError(404, 'DISPLAY_NOT_FOUND', `No display called “${normalized}” exists. Check the link or open /display to pair a new display.`);
+    }
+  }
   const id = newId();
   const code = pairingCode();
   const pollToken = randomToken(32);
   const ts = nowIso();
   const expiresAt = new Date(Date.now() + PAIRING_TTL_MS).toISOString();
   qRun(
-    `INSERT INTO display_pairings (id, code, poll_token_hash, addon_id, name, status, view_member_id, issued_token_enc, expires_at, created_at)
-     VALUES (?, ?, ?, ?, ?, 'pending', NULL, NULL, ?, ?)`,
+    `INSERT INTO display_pairings (id, code, poll_token_hash, addon_id, name, status, view_member_id, issued_token_enc, expires_at, created_at, profile_id)
+     VALUES (?, ?, ?, ?, ?, 'pending', NULL, NULL, ?, ?, ?)`,
     id,
     code,
     hashToken(pollToken),
@@ -60,8 +112,15 @@ export function startDisplayPairing(deviceName?: string) {
     (deviceName || '').trim().slice(0, 80) || null,
     expiresAt,
     ts,
+    target ? target.id : null,
   );
-  return { pairing_id: id, code, poll_token: pollToken, expires_at: expiresAt };
+  return {
+    pairing_id: id,
+    code,
+    poll_token: pollToken,
+    expires_at: expiresAt,
+    ...(target ? { target: { id: target.id, name: target.name, slug: target.slug } } : {}),
+  };
 }
 
 export function pollDisplayPairing(pairingId: string, pollToken: string) {
@@ -79,22 +138,28 @@ export function pollDisplayPairing(pairingId: string, pollToken: string) {
   if (row.status === 'approved' && row.issued_token_enc) {
     const token = decryptSecret(row.issued_token_enc);
     qRun("UPDATE display_pairings SET status = 'claimed', issued_token_enc = NULL, claimed_at = ? WHERE id = ?", nowIso(), row.id);
+    const profile = row.profile_id ? qGet<any>('SELECT * FROM display_profiles WHERE id = ?', row.profile_id) : null;
     return {
       status: 'approved' as const,
       token,
-      display: { id: row.id, name: row.name, view_member_id: row.view_member_id || null },
+      display: profile
+        ? { id: profile.id, name: profile.name, slug: profile.slug, view_member_id: profile.view_member_id || null }
+        : { id: row.id, name: row.name, view_member_id: row.view_member_id || null },
     };
   }
   throw new HttpError(410, 'PAIRING_CLAIMED', 'This display was already paired. Reload to start again.');
 }
 
 export function listDisplayPairings() {
+  ensureDisplayProfiles();
   cleanExpiredPairings();
   const rows = qAll<any>(
     `SELECT p.id, p.code, p.name, p.status, p.view_member_id, p.expires_at, p.created_at, p.approved_at,
-            m.name AS view_member_name
+            p.profile_id, m.name AS view_member_name, pr.name AS target_name, pr.slug AS target_slug,
+            pr.view_member_id AS target_view_member_id
      FROM display_pairings p
      LEFT JOIN members m ON m.id = p.view_member_id
+     LEFT JOIN display_profiles pr ON pr.id = p.profile_id
      WHERE p.addon_id = ? AND p.status IN ('pending', 'approved')
      ORDER BY p.created_at DESC LIMIT 100`,
     CORE_DISPLAY_ID,
@@ -106,13 +171,18 @@ export function listDisplayPairings() {
     status: r.status,
     view_member_id: r.view_member_id || null,
     view_member_name: r.view_member_name || null,
+    target_profile_id: r.profile_id || null,
+    target_name: r.target_name || null,
+    target_slug: r.target_slug || null,
+    target_view_member_id: r.target_view_member_id || null,
     expires_at: r.expires_at,
     created_at: r.created_at,
     approved_at: r.approved_at || null,
   }));
 }
 
-export function approveDisplayPairing(pairingId: string, input: { name?: string; view_member_id?: string | null }) {
+export function approveDisplayPairing(pairingId: string, input: { name?: string; view_member_id?: string | null; profile_id?: string | null }) {
+  ensureDisplayProfiles();
   const row = qGet<any>('SELECT * FROM display_pairings WHERE id = ?', pairingId);
   if (!row) throw notFound('Pairing request not found.');
   if (row.status !== 'pending') throw badRequest('That pairing request was already handled.');
@@ -120,42 +190,80 @@ export function approveDisplayPairing(pairingId: string, input: { name?: string;
     qRun('DELETE FROM display_pairings WHERE id = ?', row.id);
     throw new HttpError(410, 'PAIRING_EXPIRED', 'That pairing code expired. Ask the display for a new code.');
   }
+  let targetProfile: any = null;
+  const requestedProfileId = row.profile_id || input.profile_id || null;
+  if (requestedProfileId) {
+    targetProfile = qGet<any>('SELECT * FROM display_profiles WHERE id = ?', requestedProfileId);
+    if (!targetProfile) throw badRequest('That display no longer exists.');
+  }
   let viewMember: any = null;
-  if (input.view_member_id) {
+  if (targetProfile) {
+    if (targetProfile.view_member_id) {
+      viewMember = getEntity('member', targetProfile.view_member_id);
+      if (!viewMember || viewMember.deleted_at || !viewMember.active || viewMember.kind !== 'adult') {
+        throw badRequest('That display’s view member is no longer active. Choose another display or update its view.');
+      }
+    }
+  } else if (input.view_member_id) {
     viewMember = getEntity('member', input.view_member_id);
     if (!viewMember || viewMember.deleted_at || !viewMember.active || viewMember.kind !== 'adult') {
       throw badRequest('Choose an active adult member for this display’s view.');
     }
   }
-  const name = (input.name || row.name || CORE_DISPLAY_NAME).trim().slice(0, 80) || `${CORE_DISPLAY_NAME} display`;
+  const ts = nowIso();
+  let profileId: string;
+  let deviceName: string;
+  if (targetProfile) {
+    profileId = targetProfile.id;
+    deviceName = (input.name || row.name || `${targetProfile.name} screen`).trim().slice(0, 80) || `${targetProfile.name} screen`;
+  } else {
+    profileId = newId();
+    const displayName = (input.name || row.name || CORE_DISPLAY_NAME).trim().slice(0, 80) || `${CORE_DISPLAY_NAME} display`;
+    deviceName = displayName;
+    const usedSlugs = qAll<any>('SELECT slug FROM display_profiles').map((p) => p.slug);
+    const slug = uniqueDisplaySlug(displayName, usedSlugs);
+    qRun(
+      `INSERT INTO display_profiles (id, addon_id, name, slug, view_member_id, board_config, board_rotation, orientation, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, NULL, NULL, NULL, ?, ?)`,
+      profileId,
+      CORE_DISPLAY_ID,
+      displayName,
+      slug,
+      viewMember?.id || null,
+      ts,
+      ts,
+    );
+    targetProfile = qGet<any>('SELECT * FROM display_profiles WHERE id = ?', profileId);
+  }
   const token = `opp_disp_${randomToken(32)}`;
   const tokenId = newId();
-  const ts = nowIso();
   qRun(
-    `INSERT INTO display_tokens (id, addon_id, name, view_member_id, token_prefix, token_hash, created_at, last_seen_at, revoked_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, NULL, NULL)`,
+    `INSERT INTO display_tokens (id, addon_id, name, view_member_id, token_prefix, token_hash, created_at, last_seen_at, revoked_at, profile_id)
+     VALUES (?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?)`,
     tokenId,
     CORE_DISPLAY_ID,
-    name,
-    viewMember?.id || null,
+    deviceName,
+    targetProfile.view_member_id || null,
     token.slice(0, 12),
     hashToken(token),
     ts,
+    profileId,
   );
   qRun(
-    "UPDATE display_pairings SET status = 'approved', name = ?, view_member_id = ?, issued_token_enc = ?, approved_at = ? WHERE id = ?",
-    name,
-    viewMember?.id || null,
+    "UPDATE display_pairings SET status = 'approved', name = ?, view_member_id = ?, profile_id = ?, issued_token_enc = ?, approved_at = ? WHERE id = ?",
+    deviceName,
+    targetProfile.view_member_id || null,
+    profileId,
     encryptSecret(token),
     ts,
     row.id,
   );
   return {
-    display: {
+    display: displayProfileSummary(profileId),
+    device: {
       id: tokenId,
-      name,
-      view_member_id: viewMember?.id || null,
-      view_member_name: viewMember?.name || null,
+      profile_id: profileId,
+      name: deviceName,
       token_prefix: token.slice(0, 12),
       created_at: ts,
       last_seen_at: null,
@@ -171,27 +279,123 @@ export function denyDisplayPairing(pairingId: string): { ok: true } {
   return { ok: true };
 }
 
-export function listDisplayTokens(): DisplayTokenRecord[] {
-  const rows = qAll<any>(
-    `SELECT d.*, m.name AS view_member_name
-     FROM display_tokens d
-     LEFT JOIN members m ON m.id = d.view_member_id
-     WHERE d.addon_id = ?
-     ORDER BY d.created_at DESC LIMIT 100`,
+export function getDisplayProfile(profileId: string): any | null {
+  ensureDisplayProfiles();
+  return qGet<any>('SELECT * FROM display_profiles WHERE id = ? AND addon_id = ?', profileId, CORE_DISPLAY_ID) || null;
+}
+
+export function findDisplayProfileBySlug(slug: string): any | null {
+  ensureDisplayProfiles();
+  const normalized = String(slug || '').trim().toLowerCase();
+  if (!normalized) return null;
+  return qGet<any>('SELECT * FROM display_profiles WHERE lower(slug) = ? AND addon_id = ?', normalized, CORE_DISPLAY_ID) || null;
+}
+
+/** Accept either a profile id or a screen/device id for admin endpoints. */
+export function resolveAdminDisplayProfile(id: string): any {
+  ensureDisplayProfiles();
+  const direct = getDisplayProfile(id);
+  if (direct) return direct;
+  const device = qGet<any>('SELECT profile_id FROM display_tokens WHERE id = ?', id);
+  if (device?.profile_id) {
+    const profile = getDisplayProfile(device.profile_id);
+    if (profile) return profile;
+  }
+  throw notFound('Display not found.');
+}
+
+function displayProfileSummary(profileId: string): any | null {
+  const profile = qGet<any>(
+    `SELECT p.*, m.name AS view_member_name
+     FROM display_profiles p
+     LEFT JOIN members m ON m.id = p.view_member_id
+     WHERE p.id = ? AND p.addon_id = ?`,
+    profileId,
     CORE_DISPLAY_ID,
   );
-  return rows.map((r) => ({
-    id: r.id,
-    name: r.name,
-    view_member_id: r.view_member_id || null,
-    view_member_name: r.view_member_name || null,
-    token_prefix: r.token_prefix,
-    created_at: r.created_at,
-    last_seen_at: r.last_seen_at || null,
-    revoked_at: r.revoked_at || null,
-    board_customized: !!r.board_config,
-    board_name: getDisplayBoard(r).name || null,
+  if (!profile) return null;
+  const devices = qAll<any>(
+    'SELECT id, profile_id, name, token_prefix, created_at, last_seen_at, revoked_at FROM display_tokens WHERE profile_id = ? ORDER BY created_at ASC',
+    profileId,
+  ).map((d) => ({
+    id: d.id,
+    profile_id: d.profile_id,
+    name: d.name,
+    token_prefix: d.token_prefix,
+    created_at: d.created_at,
+    last_seen_at: d.last_seen_at || null,
+    revoked_at: d.revoked_at || null,
   }));
+  const active = devices.filter((d) => !d.revoked_at);
+  const lastSeen = devices.map((d) => d.last_seen_at).filter((v): v is string => !!v).sort().pop() || null;
+  return {
+    id: profile.id,
+    name: profile.name,
+    slug: profile.slug,
+    url: `/display/${profile.slug}`,
+    view_member_id: profile.view_member_id || null,
+    view_member_name: profile.view_member_name || null,
+    board_customized: !!profile.board_config,
+    board_name: getDisplayBoard(profile).name || null,
+    created_at: profile.created_at,
+    updated_at: profile.updated_at || profile.created_at,
+    devices,
+    active_devices: active.length,
+    last_seen_at: lastSeen,
+    token_prefix: active[0]?.token_prefix || devices[0]?.token_prefix || null,
+    revoked_at: active.length === 0 && devices.length > 0 ? devices.map((d) => d.revoked_at).filter(Boolean).sort().pop() || null : null,
+  };
+}
+
+export function listDisplayTokens(): DisplayTokenRecord[] {
+  ensureDisplayProfiles();
+  const rows = qAll<any>('SELECT id FROM display_profiles WHERE addon_id = ? ORDER BY created_at DESC LIMIT 100', CORE_DISPLAY_ID);
+  return rows.map((r) => displayProfileSummary(r.id)).filter(Boolean);
+}
+
+export function getDisplayProfileSummary(profileId: string): any {
+  ensureDisplayProfiles();
+  const summary = displayProfileSummary(profileId);
+  if (!summary) throw notFound('Display not found.');
+  return summary;
+}
+
+export function renameDisplayProfile(profileId: string, input: { name?: string; slug?: string }): any {
+  ensureDisplayProfiles();
+  const profile = resolveAdminDisplayProfile(profileId);
+  const updates: string[] = [];
+  const params: any[] = [];
+  if (input.name !== undefined) {
+    const name = String(input.name || '').trim().slice(0, 80);
+    if (!name) throw badRequest('A display needs a name.');
+    updates.push('name = ?');
+    params.push(name);
+  }
+  if (input.slug !== undefined) {
+    const slug = normalizeDisplaySlugInput(input.slug);
+    if (!slug) throw badRequest('Choose a display slug using letters, numbers and hyphens (not a reserved app path).', 'DISPLAY_SLUG_INVALID');
+    const existing = qGet<any>('SELECT id FROM display_profiles WHERE lower(slug) = ? AND id != ?', slug, profile.id);
+    if (existing) throw conflict('Another display already uses that slug.', 'DISPLAY_SLUG_TAKEN');
+    updates.push('slug = ?');
+    params.push(slug);
+  }
+  if (updates.length) {
+    updates.push('updated_at = ?');
+    params.push(nowIso(), profile.id);
+    qRun(`UPDATE display_profiles SET ${updates.join(', ')} WHERE id = ?`, ...params);
+  }
+  return getDisplayProfileSummary(profile.id);
+}
+
+export function moveDisplayDevice(profileId: string, deviceId: string, targetProfileId: string): any {
+  ensureDisplayProfiles();
+  const source = resolveAdminDisplayProfile(profileId);
+  const target = resolveAdminDisplayProfile(targetProfileId);
+  const device = qGet<any>('SELECT * FROM display_tokens WHERE id = ? AND profile_id = ?', deviceId, source.id);
+  if (!device) throw notFound('Screen not found.');
+  if (target.id === source.id) return getDisplayProfileSummary(source.id);
+  qRun('UPDATE display_tokens SET profile_id = ?, view_member_id = ? WHERE id = ?', target.id, target.view_member_id || null, device.id);
+  return getDisplayProfileSummary(target.id);
 }
 
 export interface DisplayBoardEntry {
@@ -384,19 +588,18 @@ function resolveBoardsForSnapshot(row: any, boardOverride?: unknown, orientation
   return { board: library.boards[0]?.config || defaultBoardConfig(orientation), orientation, rotation: { enabled: false, interval_seconds: interval, boards: [] } };
 }
 
-/** Legacy single-board save (updates the first/primary board). */
+/** Legacy single-board save (updates the first/primary board of a display profile). */
 export function saveDisplayBoard(displayId: string, input: unknown): BoardConfig {
-  const row = qGet<any>('SELECT * FROM display_tokens WHERE id = ?', displayId);
-  if (!row) throw notFound('Display not found.');
-  if (row.revoked_at) throw badRequest('Revoked displays cannot be edited.');
+  const row = resolveAdminDisplayProfile(displayId);
+  const profileId = row.id;
   const orientation = displayOrientationForRow(row);
   const boards = ensureDisplayBoards(row, orientation);
   const primary = boards[0]!;
   const board = normalizeDisplayBoard(input, orientation);
   const named = withName(board, board.name, primary.name || 'Board', orientation);
   const ts = nowIso();
-  qRun('UPDATE display_boards SET name = ?, config = ?, updated_at = ? WHERE id = ? AND display_id = ?', named.name, JSON.stringify(named.config), ts, primary.id, displayId);
-  qRun('UPDATE display_tokens SET board_config = ? WHERE id = ?', JSON.stringify(named.config), displayId);
+  qRun('UPDATE display_boards SET name = ?, config = ?, updated_at = ? WHERE id = ? AND display_id = ?', named.name, JSON.stringify(named.config), ts, primary.id, profileId);
+  qRun('UPDATE display_profiles SET board_config = ?, updated_at = ? WHERE id = ?', JSON.stringify(named.config), ts, profileId);
   return named.config;
 }
 
@@ -404,15 +607,14 @@ export function saveDisplayBoardLibrary(
   displayId: string,
   input: unknown,
 ): { boards: DisplayBoardEntry[]; rotation: DisplayRotation; orientation: BoardOrientation; board: BoardConfig; board_customized: boolean } {
-  const row = qGet<any>('SELECT * FROM display_tokens WHERE id = ?', displayId);
-  if (!row) throw notFound('Display not found.');
-  if (row.revoked_at) throw badRequest('Revoked displays cannot be edited.');
+  const row = resolveAdminDisplayProfile(displayId);
+  const profileId = row.id;
   const raw = input && typeof input === 'object' && !Array.isArray(input) ? (input as Record<string, any>) : {};
   if (!Array.isArray(raw.boards) || raw.boards.length === 0) throw badRequest('A display needs at least one board.', 'BOARD_INVALID');
   if (raw.boards.length > 12) throw badRequest('A display can hold at most 12 boards.', 'BOARD_INVALID');
   const currentOrientation = displayOrientationForRow(row);
   const orientation = parseOrientationInput(raw.orientation, currentOrientation);
-  const existingIds = new Set(qAll<any>('SELECT id FROM display_boards WHERE display_id = ?', displayId).map((r) => r.id));
+  const existingIds = new Set(qAll<any>('SELECT id FROM display_boards WHERE display_id = ?', profileId).map((r) => r.id));
   const boards: Array<{ id: string; name: string; config: BoardConfig }> = [];
   const seen = new Set<string>();
   for (const [index, item] of raw.boards.entries()) {
@@ -424,7 +626,7 @@ export function saveDisplayBoardLibrary(
       if (seen.has(id)) throw badRequest('Board ids must be unique.', 'BOARD_INVALID');
       if (!existingIds.has(id)) {
         const other = qGet<any>('SELECT display_id FROM display_boards WHERE id = ?', id);
-        if (other && other.display_id !== displayId) throw badRequest('That board id is already in use.', 'BOARD_INVALID');
+        if (other && other.display_id !== profileId) throw badRequest('That board id is already in use.', 'BOARD_INVALID');
       }
     } else {
       id = newId();
@@ -443,17 +645,17 @@ export function saveDisplayBoardLibrary(
   const ts = nowIso();
   transaction(() => {
     for (const oldId of existingIds) {
-      if (!seen.has(oldId)) qRun('DELETE FROM display_boards WHERE id = ? AND display_id = ?', oldId, displayId);
+      if (!seen.has(oldId)) qRun('DELETE FROM display_boards WHERE id = ? AND display_id = ?', oldId, profileId);
     }
     boards.forEach((b, index) => {
-      const exists = qGet<any>('SELECT id FROM display_boards WHERE id = ? AND display_id = ?', b.id, displayId);
+      const exists = qGet<any>('SELECT id FROM display_boards WHERE id = ? AND display_id = ?', b.id, profileId);
       if (exists) {
-        qRun('UPDATE display_boards SET name = ?, config = ?, sort = ?, updated_at = ? WHERE id = ? AND display_id = ?', b.name, JSON.stringify(b.config), index + 1, ts, b.id, displayId);
+        qRun('UPDATE display_boards SET name = ?, config = ?, sort = ?, updated_at = ? WHERE id = ? AND display_id = ?', b.name, JSON.stringify(b.config), index + 1, ts, b.id, profileId);
       } else {
-        qRun('INSERT INTO display_boards (id, display_id, name, config, sort, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)', b.id, displayId, b.name, JSON.stringify(b.config), index + 1, ts, ts);
+        qRun('INSERT INTO display_boards (id, display_id, name, config, sort, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)', b.id, profileId, b.name, JSON.stringify(b.config), index + 1, ts, ts);
       }
     });
-    qRun('UPDATE display_tokens SET board_config = ?, board_rotation = ?, orientation = ? WHERE id = ?', JSON.stringify(boards[0]!.config), JSON.stringify(rotation), orientation, displayId);
+    qRun('UPDATE display_profiles SET board_config = ?, board_rotation = ?, orientation = ?, updated_at = ? WHERE id = ?', JSON.stringify(boards[0]!.config), JSON.stringify(rotation), orientation, ts, profileId);
   });
   return {
     boards: boards.map((b) => ({ ...b, updated_at: ts })),
@@ -464,32 +666,55 @@ export function saveDisplayBoardLibrary(
   };
 }
 
+/** Revoke every screen attached to a display profile (legacy endpoint). */
 export function revokeDisplayToken(id: string): { ok: true } {
+  ensureDisplayProfiles();
+  const profile = getDisplayProfile(id);
+  if (profile) {
+    qRun('UPDATE display_tokens SET revoked_at = ? WHERE profile_id = ? AND revoked_at IS NULL', nowIso(), profile.id);
+    return { ok: true };
+  }
   const row = qGet<any>('SELECT id FROM display_tokens WHERE id = ?', id);
   if (!row) throw notFound('Display not found.');
   qRun('UPDATE display_tokens SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL', nowIso(), id);
   return { ok: true };
 }
 
+export function revokeDisplayDevice(profileId: string, deviceId: string): { ok: true } {
+  ensureDisplayProfiles();
+  const profile = resolveAdminDisplayProfile(profileId);
+  const device = qGet<any>('SELECT id FROM display_tokens WHERE id = ? AND profile_id = ?', deviceId, profile.id);
+  if (!device) throw notFound('Screen not found.');
+  qRun('UPDATE display_tokens SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL', nowIso(), device.id);
+  return { ok: true };
+}
+
 export interface DisplayAuthContext {
+  /** The paired screen/device row. */
   token: any;
+  device: any;
+  /** The display profile whose boards and view this screen shows. */
+  profile: any;
   viewMember: any | null;
 }
 
 export function resolveDisplayToken(token: string | null | undefined): DisplayAuthContext | null {
   if (!token) return null;
+  ensureDisplayProfiles();
   const row = qGet<any>('SELECT * FROM display_tokens WHERE token_hash = ?', hashToken(token));
   if (!row || row.revoked_at || row.addon_id !== CORE_DISPLAY_ID) return null;
+  const profile = row.profile_id ? qGet<any>('SELECT * FROM display_profiles WHERE id = ?', row.profile_id) : null;
+  if (!profile || profile.addon_id !== CORE_DISPLAY_ID) return null;
   let viewMember: any = null;
-  if (row.view_member_id) {
-    viewMember = getEntity('member', row.view_member_id);
+  if (profile.view_member_id) {
+    viewMember = getEntity('member', profile.view_member_id);
     if (!viewMember || viewMember.deleted_at || !viewMember.active || viewMember.kind !== 'adult') return null;
   }
   const last = row.last_seen_at ? new Date(row.last_seen_at).getTime() : 0;
   if (Date.now() - last > 60_000) {
     qRun('UPDATE display_tokens SET last_seen_at = ? WHERE id = ?', nowIso(), row.id);
   }
-  return { token: row, viewMember };
+  return { token: row, device: row, profile, viewMember };
 }
 
 function icsStamp(d: Date): string {
@@ -534,8 +759,8 @@ export function buildDisplaySnapshot(ctx: DisplayAuthContext, opts: { from?: str
   if (to.getTime() <= from.getTime()) to = new Date(from.getTime() + 86_400_000);
   const MAX_WINDOW_MS = 70 * 86_400_000;
   if (to.getTime() - from.getTime() > MAX_WINDOW_MS) to = new Date(from.getTime() + MAX_WINDOW_MS);
-  const orientation = normalizeBoardOrientation(opts.orientation ?? displayOrientationForRow(ctx.token));
-  const resolved = resolveBoardsForSnapshot(ctx.token, opts.board, orientation);
+  const orientation = normalizeBoardOrientation(opts.orientation ?? displayOrientationForRow(ctx.profile));
+  const resolved = resolveBoardsForSnapshot(ctx.profile, opts.board, orientation);
   const board = resolved.board;
   const actor = ctx.viewMember ? ({ ...ctx.viewMember, role: 'member' } as any) : null;
   const tz = getSetting<string>('timezone', 'UTC');
@@ -609,9 +834,12 @@ export function buildDisplaySnapshot(ctx: DisplayAuthContext, opts: { from?: str
       timezone: tz,
     },
     display: {
-      id: ctx.token.id,
-      name: ctx.token.name,
-      view_member_id: ctx.token.view_member_id || null,
+      id: ctx.profile.id,
+      name: ctx.profile.name,
+      slug: ctx.profile.slug,
+      device_id: ctx.device?.id || null,
+      device_name: ctx.device?.name || null,
+      view_member_id: ctx.profile.view_member_id || null,
       view_member_name: ctx.viewMember?.name || null,
       orientation: resolved.orientation,
     },
@@ -630,6 +858,7 @@ export function buildDisplaySnapshot(ctx: DisplayAuthContext, opts: { from?: str
     solar: null as { name: string; days: SolarDay[] } | null,
     daylight: null as DaylightInfo | null,
     photo_albums: [] as Awaited<ReturnType<typeof buildDisplayPhotoAlbums>>,
+    rss_feeds: [] as DisplayRssFeed[],
   };
 }
 
@@ -654,6 +883,12 @@ export async function buildDisplaySnapshotWithWeather(ctx: DisplayAuthContext, o
     }
   }
   const boards = [snapshot.board, ...(snapshot.rotation?.boards || [])];
-  snapshot.photo_albums = await buildDisplayPhotoAlbums(ctx.token.id, boards);
+  [snapshot.photo_albums, snapshot.rss_feeds] = await Promise.all([
+    buildDisplayPhotoAlbums(ctx.profile.id, boards),
+    buildDisplayRssFeeds(boards),
+  ]);
   return snapshot;
 }
+
+// Ensure legacy display tokens have profiles as soon as this module loads.
+ensureDisplayProfiles();

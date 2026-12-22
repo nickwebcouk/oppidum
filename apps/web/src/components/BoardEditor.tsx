@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowLeft, Copy, Plus, Save, Trash2, Upload } from 'lucide-react';
 import {
   BOARD_COLOR_TOKENS,
@@ -132,6 +132,7 @@ export function BoardEditor({
   const [photoAlbums, setPhotoAlbums] = useState<Record<string, { loading: boolean; albums: any[]; error?: string }>>({});
   const canvasRef = useRef<HTMLDivElement>(null);
   const previewFrameRef = useRef<HTMLIFrameElement>(null);
+  const previewStageRef = useRef<HTMLDivElement>(null);
   const previewSnapshotRef = useRef<any>(null);
   const selectedBoard = library.find((b) => b.id === selectedBoardId) || library[0] || null;
   const board = selectedBoard?.config || null;
@@ -242,6 +243,21 @@ export function BoardEditor({
     };
   }, [selectedPhotoSourceId]);
 
+  useLayoutEffect(() => {
+    if (mode !== 'preview') return;
+    const stage = previewStageRef.current;
+    if (!stage) return;
+    const logicalWidth = gridOrientation === 'portrait' ? 1080 : 1920;
+    const updateScale = () => {
+      const width = stage.clientWidth || 1;
+      stage.style.setProperty('--preview-scale', String(width / logicalWidth));
+    };
+    updateScale();
+    const observer = new ResizeObserver(updateScale);
+    observer.observe(stage);
+    return () => observer.disconnect();
+  }, [mode, gridOrientation]);
+
   function postPreview() {
     const frame = previewFrameRef.current;
     if (frame?.contentWindow && previewSnapshotRef.current) {
@@ -348,15 +364,20 @@ export function BoardEditor({
     if (orientation === displayOrientation) return;
     try {
       const nextLibrary = library.map((entry) => {
-        const widgets = rotateBoardWidgets(entry.config.widgets, displayOrientation, orientation);
-        const config = normalizeBoardConfig({ ...entry.config, widgets }, orientation);
-        const name = (config.name || entry.name || 'Board').slice(0, 60);
-        return { ...entry, name, config: normalizeBoardConfig({ ...config, name }, orientation) };
+        try {
+          const widgets = rotateBoardWidgets(entry.config.widgets, displayOrientation, orientation);
+          const config = normalizeBoardConfig({ ...entry.config, widgets }, orientation);
+          const name = (config.name || entry.name || 'Board').slice(0, 60);
+          return { ...entry, name, config: normalizeBoardConfig({ ...config, name }, orientation) };
+        } catch (err) {
+          const boardName = entry.name || entry.config.name || 'Board';
+          throw new Error(`${boardName}: ${err instanceof Error ? err.message : 'could not be rearranged.'}`);
+        }
       });
       setLibrary(nextLibrary);
       setDisplayOrientation(orientation);
       setSelectedId(null);
-      toast(`Switched this display to ${orientation === 'portrait' ? 'portrait' : 'landscape'} — widgets on every board were rotated to fit. Save to apply.`, 'success');
+      toast(`Switched this display to ${orientation === 'portrait' ? 'portrait' : 'landscape'} — widgets on every board were rotated and auto-fitted. Save to apply.`, 'success');
     } catch (err) {
       toast(err instanceof Error ? err.message : 'That orientation could not be applied to the current layout.', 'error');
     }
@@ -633,18 +654,20 @@ export function BoardEditor({
         <div className="centered-page"><p className="muted">Loading board…</p></div>
       ) : mode === 'preview' ? (
         <div className="board-preview-wrap">
-          <iframe
-            ref={previewFrameRef}
-            key={previewEntry}
-            className={`board-preview-frame${gridOrientation === 'portrait' ? ' portrait' : ''}`}
-            src={previewEntry}
-            sandbox="allow-scripts"
-            referrerPolicy="no-referrer"
-            title="Board live preview"
-            onLoad={() => {
-              setTimeout(postPreview, 120);
-            }}
-          />
+          <div ref={previewStageRef} className={`board-preview-stage${gridOrientation === 'portrait' ? ' portrait' : ''}`}>
+            <iframe
+              ref={previewFrameRef}
+              key={previewEntry}
+              className="board-preview-frame"
+              src={previewEntry}
+              sandbox="allow-scripts"
+              referrerPolicy="no-referrer"
+              title="Board live preview"
+              onLoad={() => {
+                setTimeout(postPreview, 120);
+              }}
+            />
+          </div>
           {previewError ? <p className="auth-error">{previewError}</p> : null}
           <p className="help" style={{ textAlign: 'center', maxWidth: 700 }}>
             This preview uses real household data with this display’s visibility. Unsaved edits are only previewed here — switch back to Edit layout and press Save board to publish them.
@@ -882,7 +905,7 @@ export function BoardEditor({
                   ))}
                 </select>
                 <p className="help" style={{ marginTop: 4 }}>
-                  Applies to every board on this display — it never switches orientation between boards. Changing it rotates widgets on all boards to fit the new grid.
+                  Applies to every board on this display — it never switches orientation between boards. Changing it rotates widgets on all boards and auto-arranges/resizes them where needed to fit the new grid.
                 </p>
               </div>
               <div className="field">
@@ -1031,7 +1054,7 @@ export function BoardEditor({
                   <div className="stack-sm">
                     {photoSources.length === 0 ? (
                       <p className="help" style={{ marginTop: 0 }}>
-                        Connect a photo library in Displays → Photo albums first (Immich is supported), then pick an album here.
+                        Connect a photo library in Admin → Displays → External Providers → Immich first, then pick an album here.
                       </p>
                     ) : (
                       <>
@@ -1111,6 +1134,71 @@ export function BoardEditor({
                         </label>
                       </>
                     )}
+                  </div>
+                ) : null}
+                {selected.type === 'rss' ? (
+                  <div className="stack-sm">
+                    <div className="field">
+                      <label htmlFor="rss-url">Feed URL</label>
+                      <input
+                        id="rss-url"
+                        className="input"
+                        type="url"
+                        value={selected.config.url || ''}
+                        onChange={(e) => updateConfig(selected.id, { url: e.target.value })}
+                        placeholder="https://feeds.bbci.co.uk/news/rss.xml"
+                        autoCapitalize="off"
+                        spellCheck={false}
+                      />
+                      <p className="help" style={{ marginTop: 4, marginBottom: 0 }}>
+                        RSS or Atom feed address. The server fetches and caches it, so the display never talks to the feed directly.
+                      </p>
+                    </div>
+                    <div className="field">
+                      <label htmlFor="rss-title">Title (optional)</label>
+                      <input
+                        id="rss-title"
+                        className="input"
+                        value={selected.config.title || ''}
+                        onChange={(e) => updateConfig(selected.id, { title: e.target.value })}
+                        placeholder="Use the feed title"
+                        maxLength={80}
+                      />
+                    </div>
+                    <div className="row">
+                      <div className="field" style={{ flex: 1 }}>
+                        <label htmlFor="rss-max">Items shown</label>
+                        <input
+                          id="rss-max"
+                          className="input"
+                          type="number"
+                          min={1}
+                          max={20}
+                          value={Number(selected.config.maxItems ?? 8)}
+                          onChange={(e) => updateConfig(selected.id, { maxItems: Math.min(20, Math.max(1, Number(e.target.value) || 1)) })}
+                        />
+                      </div>
+                      <div className="field" style={{ flex: 1 }}>
+                        <label htmlFor="rss-refresh">Refresh every (min)</label>
+                        <input
+                          id="rss-refresh"
+                          className="input"
+                          type="number"
+                          min={5}
+                          max={120}
+                          value={Number(selected.config.refreshMinutes ?? 15)}
+                          onChange={(e) => updateConfig(selected.id, { refreshMinutes: Math.min(120, Math.max(5, Number(e.target.value) || 5)) })}
+                        />
+                      </div>
+                    </div>
+                    <label className="check-row">
+                      <input type="checkbox" checked={selected.config.showSummary !== false} onChange={(e) => updateConfig(selected.id, { showSummary: e.target.checked })} />
+                      <span>Show item summaries</span>
+                    </label>
+                    <label className="check-row">
+                      <input type="checkbox" checked={selected.config.showDate !== false} onChange={(e) => updateConfig(selected.id, { showDate: e.target.checked })} />
+                      <span>Show published dates</span>
+                    </label>
                   </div>
                 ) : null}
               </section>

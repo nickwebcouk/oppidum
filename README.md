@@ -102,7 +102,7 @@ Oppidum gives that ordinary chaos a place to live:
 - **Tasks** — a shared board with real statuses (*To do*, *In progress*, *Blocked*, *Done*), categories/work streams, labels, assignees (including child profiles), priorities, due dates, notes, subtasks, comments, photo attachments and simple recurrence. Add your own statuses and you can shape it into whatever your household calls work.
 - **Calendar** — native calendars plus two-way CalDAV (Radicale, Nextcloud, Fastmail, iCloud) and optional Google Calendar / Microsoft 365. One shared calendar can show each adult only the events meant for them.
 - **Lists** — reusable checklists with quantities, notes, categories and a **promote to task** button for when "buy batteries" turns into a proper job.
-- **Big Screen** — an optional TV board with a clock, up next, month calendar, tasks, lists, weather and an Immich photo album slideshow.
+- **Big Screen** — an optional TV board with a clock, up next, month calendar, tasks, lists, weather, an Immich photo album slideshow and RSS/Atom news feeds.
 
 Everyone signs in on their own device with email and password (passkeys and authenticator 2FA are optional extras). Kids are profiles, not accounts. And if the Wi-Fi drops, the app keeps working and syncs later.
 
@@ -179,7 +179,7 @@ You can also publish secret read-only ICS links scoped to one member's view for 
 
 ![The Lists page with grouped shopping items](docs/images/lists.png?v=2)
 
-**Big Screen** is a built-in TV dashboard. Pair a TV, tablet, kiosk browser or Raspberry Pi from **Admin → Displays** and pick from clock, up next, month calendar, tasks, lists, weather and an Immich photo album slideshow. Drag widgets onto a 12×8 landscape or 8×12 portrait grid, name up to 12 boards per display, rotate them on a schedule, customise colours and per-board text size (80–160%), and turn on automatic day/night themes that follow sunrise and sunset for your location. See [docs/DISPLAY.md](docs/DISPLAY.md) for the full board-building guide.
+**Big Screen** is a built-in TV dashboard. Pair a TV, tablet, kiosk browser or Raspberry Pi from **Admin → Displays** and pick from clock, up next, month calendar, tasks, lists, weather, an Immich photo album slideshow and RSS/Atom news feeds. Displays can be renamed and given a slug so another screen can join the same board set from `/display/<slug>` (or simply `/<slug>`). Drag widgets onto a 12×8 landscape or 8×12 portrait grid, name up to 12 boards per display, rotate them on a schedule, customise colours and per-board text size (80–160%), and turn on automatic day/night themes that follow sunrise and sunset for your location. See [docs/DISPLAY.md](docs/DISPLAY.md) for the full board-building guide.
 
 ![Oppidum's Big Screen board on a kitchen TV](docs/images/bigscreen.png?v=2)
 
@@ -187,7 +187,7 @@ You can also publish secret read-only ICS links scoped to one member's view for 
 
 The display gets a read-only token scoped to one view (household, or one adult). The Immich key stays on the server, the display runs in a sandboxed iframe, and revoking the display in admin stops it immediately.
 
-To use the Photos widget, connect your Immich server under **Admin → Displays → Photo albums**. You'll need an Immich album with photos added to it first — the widget slideshow cycles through the chosen album. Create the API key in Immich with `album.read`, `asset.read` and `asset.view` — Immich v4 lists album photos through metadata search (`asset.read`) and requires `asset.view` as an extra permission for thumbnails. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#immich-photo-albums-big-screen-photos-widget) for the endpoint-by-endpoint details.
+To use the Photos widget, connect your Immich server under **Admin → Displays → External Providers → Immich**. You'll need an Immich album with photos added to it first — the widget slideshow cycles through the chosen album. Create the API key in Immich with `album.read`, `asset.read` and `asset.view` — Immich v4 lists album photos through metadata search (`asset.read`) and requires `asset.view` as an extra permission for thumbnails. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#immich-photo-albums-big-screen-photos-widget) for the endpoint-by-endpoint details.
 
 ---
 
@@ -265,6 +265,7 @@ Full deployment notes: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 - An Amazon Echo Show isn't a general kiosk browser — use a TV browser, kiosk device, tablet or Raspberry Pi for `/display`.
 - Reminders fire while the server is running; Web Push needs HTTPS, and on iOS 16.4+ an installed Home Screen app.
 - Photos widget supports Immich only so far; Google Photos / iCloud Photos aren't implemented.
+- RSS feed widgets fetch public RSS/Atom URLs server-side; feeds requiring a login or cookies aren't supported.
 - No native mobile apps yet (the API is ready for them), and no email/SMTP notifications.
 
 ---

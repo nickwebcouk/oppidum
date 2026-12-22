@@ -2131,7 +2131,11 @@ function DisplaysTab() {
   const [confirmPhotoSource, setConfirmPhotoSource] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [confirmRevoke, setConfirmRevoke] = useState<string | null>(null);
+  const [confirmDevice, setConfirmDevice] = useState<string | null>(null);
   const [editingDisplay, setEditingDisplay] = useState<any | null>(null);
+  const [renaming, setRenaming] = useState<{ id: string; name: string; slug: string } | null>(null);
+  const [renameBusy, setRenameBusy] = useState(false);
+  const [moveDevice, setMoveDevice] = useState<{ profileId: string; deviceId: string; target: string } | null>(null);
 
   const reload = useCallback(async () => {
     const [p, d, m, ps] = await Promise.all([
@@ -2157,8 +2161,53 @@ function DisplaysTab() {
       toast(apiError(res.data, 'Could not revoke that display.'), 'error');
       return;
     }
-    toast('Display revoked', 'success');
+    toast('All screens revoked', 'success');
     setConfirmRevoke(null);
+    await reload();
+  };
+  const revokeDevice = async (profileId: string, deviceId: string) => {
+    setBusy(`device:${deviceId}`);
+    const res = await adminApi(`/api/admin/displays/${profileId}/devices/${deviceId}`, { method: 'DELETE' });
+    setBusy(null);
+    if (!res.ok) {
+      toast(apiError(res.data, 'Could not revoke that screen.'), 'error');
+      return;
+    }
+    toast('Screen revoked', 'success');
+    setConfirmDevice(null);
+    await reload();
+  };
+  const saveRename = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!renaming) return;
+    setRenameBusy(true);
+    const res = await adminApi(`/api/admin/displays/${renaming.id}`, {
+      method: 'PATCH',
+      body: { name: renaming.name.trim(), slug: renaming.slug.trim() },
+    });
+    setRenameBusy(false);
+    if (!res.ok) {
+      toast(apiError(res.data, 'Could not update that display.'), 'error');
+      return;
+    }
+    toast('Display updated', 'success');
+    setRenaming(null);
+    await reload();
+  };
+  const moveScreen = async () => {
+    if (!moveDevice || !moveDevice.target) return;
+    setBusy(`move:${moveDevice.deviceId}`);
+    const res = await adminApi(`/api/admin/displays/${moveDevice.profileId}/devices/${moveDevice.deviceId}/move`, {
+      method: 'POST',
+      body: { profile_id: moveDevice.target },
+    });
+    setBusy(null);
+    if (!res.ok) {
+      toast(apiError(res.data, 'Could not move that screen.'), 'error');
+      return;
+    }
+    toast('Screen moved', 'success');
+    setMoveDevice(null);
     await reload();
   };
   const connectPhotoSource = async (e: React.FormEvent) => {
@@ -2207,10 +2256,10 @@ function DisplaysTab() {
         <div>
           <h2 className="section-title">Displays</h2>
           <p className="help">
-            Big Screen is built into Oppidum: pair a TV, kiosk or spare screen and build its boards here. Each board has its own widgets, colours, orientation (landscape or portrait) and rotation schedule. Displays run in a sandboxed frame with a read-only display token — they cannot see admin data, edit anything or access Oppidum’s sign-in tokens.
+            Big Screen is built into Oppidum: pair a TV, kiosk or spare screen and build its boards here. Each display has a name, slug and boards, and one or more screens can show it. Screens run in a sandboxed frame with a read-only token — they cannot see admin data, edit anything or access Oppidum’s sign-in tokens.
           </p>
           <p className="help">
-            A paired display gets a read-only token scoped to either the <strong>household view</strong> (only items shared with all adults) or a chosen member’s view (as a regular member, never admin). Revoke a display any time; the TV shows the pairing screen again.
+            A screen gets a read-only token scoped to the display’s <strong>household view</strong> (only items shared with all adults) or a chosen member’s view (as a regular member, never admin). Open a display’s slug link like <code>/display/kitchen</code> (or <code>/kitchen</code>) on another screen to request adding it to that display. Rename displays or change slugs without disconnecting screens; revoke one screen or all screens at any time.
           </p>
         </div>
 
@@ -2225,55 +2274,191 @@ function DisplaysTab() {
           <strong className="small">Waiting for approval</strong>
           {pairings.length === 0 ? <p className="help">No display is waiting to pair. Open <code>/display</code> on the TV to get a code.</p> : null}
           {pairings.map((p) => (
-            <PairingRow key={p.id} pairing={p} members={members} onDone={reload} />
+            <PairingRow key={p.id} pairing={p} members={members} displays={displays} onDone={reload} />
           ))}
         </div>
 
         <div className="stack-sm">
-          <strong className="small">Paired displays</strong>
-          {displays.length === 0 ? <p className="help">No displays paired yet.</p> : null}
-          {displays.map((d) => (
-            <div key={d.id} className="data-row">
-              <div className="data-row-main">
-                <strong style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
-                  <Monitor size={15} /> {d.name}
-                  {d.revoked_at ? <span className="badge overdue">Revoked</span> : <span className="badge done">Active</span>}
-                  {d.board_customized ? <span className="badge lemon">Custom board</span> : null}
-                </strong>
-                <small>
-                  {d.board_name || 'Default board'} · {d.view_member_name ? `Viewing as ${d.view_member_name}` : 'Household view'} · {d.token_prefix}… · {d.last_seen_at ? `last seen ${fmtDateTime(d.last_seen_at, 'UTC')}` : 'not connected yet'}
-                </small>
-              </div>
-              {!d.revoked_at ? (
-                <div className="chips">
-                  <button type="button" className="btn btn-secondary btn-sm" onClick={() => setEditingDisplay(d)}>
-                    <Pencil size={14} /> Edit board
-                  </button>
-                  <details className="action-menu">
-                    <summary className="btn btn-ghost btn-sm" aria-label={`Manage ${d.name}`}>
-                      Manage <ChevronDown size={14} />
-                    </summary>
-                    <div className="action-menu-list">
-                      {confirmRevoke === d.id ? (
-                        <>
-                          <button type="button" className="btn btn-danger btn-sm" disabled={busy === `display:${d.id}`} onClick={() => void revokeDisplay(d.id)}>
-                            Confirm revoke
-                          </button>
-                          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setConfirmRevoke(null)}>
-                            Keep
-                          </button>
-                        </>
-                      ) : (
-                        <button type="button" className="btn btn-quiet-danger btn-sm" onClick={() => setConfirmRevoke(d.id)}>
-                          <Unplug size={14} /> Revoke display
-                        </button>
-                      )}
-                    </div>
-                  </details>
+          <strong className="small">Displays &amp; screens</strong>
+          {displays.length === 0 ? <p className="help">No displays yet. Open <code>/display</code> on the TV to request pairing.</p> : null}
+          {displays.map((d) => {
+            const devices: any[] = Array.isArray(d.devices) ? d.devices : [];
+            const activeDevices = devices.filter((dev) => !dev.revoked_at);
+            const otherDisplays = displays.filter((x) => x.id !== d.id);
+            return (
+              <div key={d.id} className="panel-soft stack-sm">
+                <div className="row-center" style={{ justifyContent: 'space-between', alignItems: 'flex-start', gap: 8, flexWrap: 'wrap' }}>
+                  <div className="data-row-main">
+                    <strong style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
+                      <Monitor size={15} /> {d.name}
+                      <span className="badge">/{d.slug}</span>
+                      {activeDevices.length > 0 ? <span className="badge done">{activeDevices.length} screen{activeDevices.length === 1 ? '' : 's'}</span> : <span className="badge overdue">No active screens</span>}
+                      {d.board_customized ? <span className="badge lemon">Custom board</span> : null}
+                    </strong>
+                    <small>
+                      {d.board_name || 'Default board'} · {d.view_member_name ? `Viewing as ${d.view_member_name}` : 'Household view'} · {devices.length} screen{devices.length === 1 ? '' : 's'} approved
+                    </small>
+                    <small>
+                      Add a screen: open <a href={`/display/${d.slug}`} target="_blank" rel="noreferrer"><code>/display/{d.slug}</code></a> or <code>/{d.slug}</code> on it, then approve the request here.
+                    </small>
+                  </div>
+                  <div className="chips">
+                    <button type="button" className="btn btn-secondary btn-sm" onClick={() => setEditingDisplay(d)}>
+                      <Pencil size={14} /> Edit board
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      onClick={() => setRenaming({ id: d.id, name: d.name, slug: d.slug })}
+                    >
+                      Rename
+                    </button>
+                    <a className="btn btn-ghost btn-sm" href={`/display/${d.slug}`} target="_blank" rel="noreferrer">
+                      <ExternalLink size={14} /> Open
+                    </a>
+                    {activeDevices.length > 0 ? (
+                      <details className="action-menu">
+                        <summary className="btn btn-ghost btn-sm" aria-label={`Manage ${d.name}`}>
+                          Manage <ChevronDown size={14} />
+                        </summary>
+                        <div className="action-menu-list">
+                          {confirmRevoke === d.id ? (
+                            <>
+                              <button type="button" className="btn btn-danger btn-sm" disabled={busy === `display:${d.id}`} onClick={() => void revokeDisplay(d.id)}>
+                                Confirm revoke all screens
+                              </button>
+                              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setConfirmRevoke(null)}>
+                                Keep
+                              </button>
+                            </>
+                          ) : (
+                            <button type="button" className="btn btn-quiet-danger btn-sm" onClick={() => setConfirmRevoke(d.id)}>
+                              <Unplug size={14} /> Revoke all screens
+                            </button>
+                          )}
+                        </div>
+                      </details>
+                    ) : null}
+                  </div>
                 </div>
-              ) : null}
-            </div>
-          ))}
+
+                {renaming?.id === d.id ? (
+                  <form className="stack-sm" onSubmit={saveRename} style={{ borderTop: '1px dashed var(--line)', paddingTop: 10 }}>
+                    <div className="row">
+                      <div className="field" style={{ flex: 1 }}>
+                        <label htmlFor={`display-name-${d.id}`}>Display name</label>
+                        <input
+                          id={`display-name-${d.id}`}
+                          className="input"
+                          value={renaming!.name}
+                          maxLength={80}
+                          onChange={(e) => setRenaming({ ...renaming!, name: e.target.value })}
+                        />
+                      </div>
+                      <div className="field" style={{ flex: 1 }}>
+                        <label htmlFor={`display-slug-${d.id}`}>Slug</label>
+                        <input
+                          id={`display-slug-${d.id}`}
+                          className="input"
+                          value={renaming!.slug}
+                          maxLength={40}
+                          pattern="[a-z0-9]+(?:-[a-z0-9]+)*"
+                          autoCapitalize="off"
+                          spellCheck={false}
+                          onChange={(e) => setRenaming({ ...renaming!, slug: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '') })}
+                        />
+                      </div>
+                    </div>
+                    <p className="help" style={{ margin: 0 }}>
+                      Used in the display link: <code>/display/{renaming!.slug || 'slug'}</code> (or short link <code>/{renaming!.slug || 'slug'}</code>). Changing the slug keeps already-paired screens connected.
+                    </p>
+                    <div className="chips">
+                      <button type="submit" className="btn btn-primary btn-sm" disabled={renameBusy || !renaming!.name.trim() || !renaming!.slug.trim()}>
+                        {renameBusy ? 'Saving…' : 'Save changes'}
+                      </button>
+                      <button type="button" className="btn btn-ghost btn-sm" onClick={() => setRenaming(null)}>
+                        Cancel
+                      </button>
+                    </div>
+                  </form>
+                ) : null}
+
+                <div className="stack-sm" style={{ borderTop: '1px dashed var(--line)', paddingTop: 10 }}>
+                  <strong className="small">Screens showing {d.name}</strong>
+                  {devices.length === 0 ? (
+                    <p className="help">No screens added yet. Open <code>/display/{d.slug}</code> on a screen to request pairing.</p>
+                  ) : null}
+                  {devices.map((dev: any) => {
+                    const key = `${d.id}:${dev.id}`;
+                    const isMoving = moveDevice?.profileId === d.id && moveDevice?.deviceId === dev.id;
+                    return (
+                      <div key={dev.id} className="data-row">
+                        <div className="data-row-main">
+                          <strong style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
+                            {dev.name}
+                            {dev.revoked_at ? <span className="badge overdue">Revoked</span> : <span className="badge done">Active</span>}
+                          </strong>
+                          <small>
+                            {dev.token_prefix}… · {dev.last_seen_at ? `last seen ${fmtDateTime(dev.last_seen_at, 'UTC')}` : 'not connected yet'}
+                          </small>
+                        </div>
+                        {!dev.revoked_at ? (
+                          <div className="chips" style={{ alignItems: 'flex-start', flexDirection: 'column' }}>
+                            {isMoving ? (
+                              <div className="chips">
+                                <select
+                                  className="input"
+                                  style={{ width: 'auto' }}
+                                  aria-label="Move screen to display"
+                                  value={moveDevice!.target}
+                                  onChange={(e) => setMoveDevice({ ...moveDevice!, target: e.target.value })}
+                                >
+                                  <option value="">Move to…</option>
+                                  {otherDisplays.map((o) => (
+                                    <option key={o.id} value={o.id}>
+                                      {o.name} (/{o.slug})
+                                    </option>
+                                  ))}
+                                </select>
+                                <button type="button" className="btn btn-secondary btn-sm" disabled={!moveDevice!.target || busy === `move:${dev.id}`} onClick={() => void moveScreen()}>
+                                  {busy === `move:${dev.id}` ? 'Moving…' : 'Move'}
+                                </button>
+                                <button type="button" className="btn btn-ghost btn-sm" onClick={() => setMoveDevice(null)}>
+                                  Cancel
+                                </button>
+                              </div>
+                            ) : (
+                              <div className="chips">
+                                {otherDisplays.length > 0 ? (
+                                  <button type="button" className="btn btn-ghost btn-sm" onClick={() => setMoveDevice({ profileId: d.id, deviceId: dev.id, target: '' })}>
+                                    Move
+                                  </button>
+                                ) : null}
+                                {confirmDevice === key ? (
+                                  <>
+                                    <button type="button" className="btn btn-danger btn-sm" disabled={busy === `device:${dev.id}`} onClick={() => void revokeDevice(d.id, dev.id)}>
+                                      Confirm revoke screen
+                                    </button>
+                                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => setConfirmDevice(null)}>
+                                      Keep
+                                    </button>
+                                  </>
+                                ) : (
+                                  <button type="button" className="btn btn-quiet-danger btn-sm" onClick={() => setConfirmDevice(key)}>
+                                    <Unplug size={14} /> Revoke screen
+                                  </button>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        ) : null}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })}
         </div>
 
         <details className="provider-accordion">
@@ -2344,15 +2529,23 @@ function DisplaysTab() {
   );
 }
 
-function PairingRow({ pairing, members, onDone }: { pairing: any; members: any[]; onDone: () => void | Promise<void> }) {
-  const [name, setName] = useState(pairing.name || 'Display');
+function PairingRow({ pairing, members, displays, onDone }: { pairing: any; members: any[]; displays: any[]; onDone: () => void | Promise<void> }) {
+  const isTargeted = !!pairing.target_profile_id;
+  const [name, setName] = useState(pairing.target_name ? '' : pairing.name && pairing.name !== 'Display' ? pairing.name : 'Display');
   const [view, setView] = useState('');
+  const [profileId, setProfileId] = useState('');
   const [busy, setBusy] = useState(false);
+  const selectedProfile = profileId ? displays.find((d) => d.id === profileId) : null;
   const approve = async () => {
     setBusy(true);
+    const body: Record<string, any> = { name: name.trim() || undefined };
+    if (!isTargeted) {
+      if (profileId) body.profile_id = profileId;
+      else body.view_member_id = view || null;
+    }
     const res = await adminApi(`/api/admin/display-pairings/${pairing.id}/approve`, {
       method: 'POST',
-      body: { name: name.trim() || undefined, view_member_id: view || null },
+      body,
     });
     setBusy(false);
     if (!res.ok) {
@@ -2377,33 +2570,81 @@ function PairingRow({ pairing, members, onDone }: { pairing: any; members: any[]
         <div>
           <strong style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             <span className="badge lemon" style={{ fontSize: '1rem', letterSpacing: '.08em' }}>{pairing.code}</span>
-            Big Screen pairing
+            {isTargeted ? `Add screen to ${pairing.target_name || 'display'}` : 'Big Screen pairing'}
+            {pairing.target_slug ? <span className="badge">/{pairing.target_slug}</span> : null}
           </strong>
           <p className="help" style={{ marginTop: 4 }}>
-            Code expires {fmtDateTime(pairing.expires_at, 'UTC')}. Enter a screen name and choose what it can see.
+            {isTargeted ? (
+              <>
+                Requested via <code>/display/{pairing.target_slug}</code>. Approving adds this screen to <strong>{pairing.target_name}</strong> and shows its boards and view. Code expires {fmtDateTime(pairing.expires_at, 'UTC')}.
+              </>
+            ) : (
+              <>Code expires {fmtDateTime(pairing.expires_at, 'UTC')}. Create a new display, or attach this screen to an existing display to share its boards.</>
+            )}
           </p>
         </div>
       </div>
-      <div className="row" style={{ alignItems: 'flex-end', flexWrap: 'wrap' }}>
-        <div className="field" style={{ flex: 1, minWidth: 150 }}>
-          <label htmlFor={`pair-name-${pairing.id}`}>Screen name</label>
-          <input id={`pair-name-${pairing.id}`} className="input" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} />
+      {isTargeted ? (
+        <div className="field" style={{ maxWidth: 360 }}>
+          <label htmlFor={`pair-name-${pairing.id}`}>Screen label (optional)</label>
+          <input id={`pair-name-${pairing.id}`} className="input" value={name} maxLength={80} placeholder={`${pairing.target_name || 'Display'} screen`} onChange={(e) => setName(e.target.value)} />
         </div>
-        <div className="field" style={{ flex: 1, minWidth: 180 }}>
-          <label htmlFor={`pair-view-${pairing.id}`}>View</label>
-          <select id={`pair-view-${pairing.id}`} className="input" value={view} onChange={(e) => setView(e.target.value)}>
-            <option value="">Household view (shared with everyone)</option>
-            {members.map((m) => (
-              <option key={m.id} value={m.id}>
-                View as {m.name}
-              </option>
-            ))}
-          </select>
-        </div>
-      </div>
+      ) : (
+        <>
+          <div className="row" style={{ alignItems: 'flex-end', flexWrap: 'wrap' }}>
+            <div className="field" style={{ flex: 1, minWidth: 170 }}>
+              <label htmlFor={`pair-name-${pairing.id}`}>{selectedProfile ? 'Screen label (optional)' : 'Display name'}</label>
+              <input
+                id={`pair-name-${pairing.id}`}
+                className="input"
+                value={name}
+                maxLength={80}
+                placeholder={selectedProfile ? `${selectedProfile.name} screen` : 'e.g. Kitchen TV'}
+                onChange={(e) => setName(e.target.value)}
+              />
+            </div>
+            <div className="field" style={{ flex: 1, minWidth: 190 }}>
+              <label htmlFor={`pair-profile-${pairing.id}`}>Show boards from</label>
+              <select
+                id={`pair-profile-${pairing.id}`}
+                className="input"
+                value={profileId}
+                onChange={(e) => {
+                  setProfileId(e.target.value);
+                  if (e.target.value) setName('');
+                }}
+              >
+                <option value="">Create a new display</option>
+                {displays.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.name} (/{d.slug})
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+          {selectedProfile ? (
+            <p className="help" style={{ margin: 0 }}>
+              This screen will share <strong>{selectedProfile.name}</strong>’s boards and view ({selectedProfile.view_member_name ? `viewing as ${selectedProfile.view_member_name}` : 'household view'}).
+            </p>
+          ) : (
+            <div className="field" style={{ maxWidth: 360 }}>
+              <label htmlFor={`pair-view-${pairing.id}`}>View</label>
+              <select id={`pair-view-${pairing.id}`} className="input" value={view} onChange={(e) => setView(e.target.value)}>
+                <option value="">Household view (shared with everyone)</option>
+                {members.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    View as {m.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+        </>
+      )}
       <div className="chips">
         <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={() => void approve()}>
-          <Check size={14} /> {busy ? 'Working…' : 'Approve display'}
+          <Check size={14} /> {busy ? 'Working…' : isTargeted ? `Approve for ${pairing.target_name || 'display'}` : 'Approve display'}
         </button>
         <button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={() => void deny()}>
           Dismiss

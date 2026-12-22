@@ -8,7 +8,7 @@ const DISPLAY_APP_DIR = path.resolve(here, '..', 'display');
 
 export const CORE_DISPLAY_ID = 'bigscreen';
 export const CORE_DISPLAY_NAME = 'Big Screen';
-export const CORE_DISPLAY_VERSION = '2.3.0';
+export const CORE_DISPLAY_VERSION = '2.4.2';
 export const DISPLAY_APP_ENTRY = '/display/app/index.html';
 
 export const DISPLAY_ASSET_CSP =

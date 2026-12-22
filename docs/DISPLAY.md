@@ -2,16 +2,27 @@
 
 Big Screen is Oppidum's built-in TV dashboard. It is part of the core app — there is nothing to install or upload. A paired screen shows a read-only snapshot of your household (or one member's view) and refreshes every 30 seconds.
 
-## Pair a screen
+## Displays, screens and slugs
+
+A **display** in Oppidum is a named board set: it has a name, a unique slug, its boards, rotation, orientation and view. Each physical **screen** that shows it has its own read-only token, so one display can appear on several TVs/tablets at once. Screens can be approved, moved or revoked individually without changing the display's boards.
+
+- **Rename or re-slug a display:** **Admin → Displays → Rename**. The slug is used in the display link `https://<your-oppidum>/display/<slug>` and the short link `https://<your-oppidum>/<slug>`. Changing a slug keeps already-paired screens connected; update bookmarks to the new link.
+- **Adding another screen to an existing display:** open its slug link (for example `/display/kitchen` or `/kitchen`) on the new screen. It shows a pairing request waiting for admin approval; in **Admin → Displays → Waiting for approval**, approve the request shown as **Add screen to Kitchen**. That screen then shows the same boards and view.
+- **New display:** open `/display` on the screen, approve the code and create a new display, or choose an existing display under **Show boards from** to attach this screen to its boards.
+- **Move screens between displays:** in **Admin → Displays**, use **Move** on a screen under its current display.
+- **Revoke:** **Revoke screen** disconnects just that screen; **Manage → Revoke all screens** disconnects every screen on a display. A revoked screen returns to the pairing request screen.
+
+## Pair a screen for a new display
 
 1. On the TV, tablet, kiosk browser or Raspberry Pi, open `https://<your-oppidum>/display`.
 2. The screen shows a pairing code.
-3. In Oppidum, go to **Admin → Displays**, find the code under **Waiting for approval**, give the screen a name and choose what it can see:
+3. In Oppidum, go to **Admin → Displays**, find the code under **Waiting for approval**, give the display a name and choose what it can see:
    - **Household view** — only items shared with all adults.
    - **View as …** — a member's view, as a regular member (never admin).
+   - **Show boards from** — optionally attach this screen to an existing display instead of creating a new one.
 4. Select **Approve display**. The TV switches to the board automatically.
 
-Each paired display gets its own read-only token. Revoke it any time with **Manage → Revoke display**; the screen goes back to the pairing code.
+Each paired screen gets its own read-only token. Revoke it any time; the screen goes back to the pairing screen.
 
 ## Build a board
 
@@ -27,7 +38,7 @@ Boards are configured per paired display:
 6. Give the board a name, pick the display's **Screen orientation** (shared by every board), theme and header option.
 7. Select **Save board** (or **Save boards** when there are several). The TV picks up changes within 30 seconds.
 
-Use **Live preview** in the editor header to see the board rendered with real household data and the display's visibility. Preview uses your unsaved draft; only **Save** publishes it to the TV.
+Use **Live preview** in the editor header to see the board rendered with real household data and the display's visibility. The preview renders at 1080p TV resolution and scales to fit, so text sizes and widget layouts match the real screen in both landscape and portrait. Preview uses your unsaved draft; only **Save** publishes it to the TV.
 
 ### Screen orientation
 
@@ -36,7 +47,7 @@ Orientation is set **per display**, not per board — a screen does not rotate b
 - **Landscape — 12 × 8 grid (16:9)** for a normal TV or monitor.
 - **Portrait — 8 × 12 grid (9:16)** for a vertical screen.
 
-Changing the display's orientation rotates the widgets on every board into the new grid so layouts still fit. The canvas and live preview switch shape to match.
+Changing the display's orientation rotates the widgets on every board into the new grid. If a widget would be smaller than its minimum size after rotation (for example Up next in a short top row), Oppidum automatically rearranges and, when necessary, slightly resizes widgets on that board so everything fits; the new layout is only written when you save. The canvas and live preview switch shape to match.
 
 ### Widgets
 
@@ -49,8 +60,11 @@ Changing the display's orientation rotates the widgets on every board into the n
 | **List** | Unchecked items from shared lists | Max lists, max items per list, list filter |
 | **Weather** | Current conditions and location | Uses the household weather location, or the view member's own location |
 | **Photos** | Slideshow from a connected photo album (Immich) | Source, album, change interval, cover/contain fit, shuffle |
+| **RSS feed** | Latest headlines from an RSS or Atom feed (e.g. BBC News) | Feed URL, optional title override, items shown (1–20), refresh interval (5–120 min), show summaries, show dates |
 
-For **Photos**, connect your Immich server first under **Admin → Displays → Photo albums**. Create the API key with `album.read`, `asset.read` and `asset.view` — see [DEPLOYMENT.md](DEPLOYMENT.md#immich-photo-albums-big-screen-photos-widget).
+For **Photos**, connect your Immich server first under **Admin → Displays → External Providers → Immich**. Create the API key with `album.read`, `asset.read` and `asset.view` — see [DEPLOYMENT.md](DEPLOYMENT.md#immich-photo-albums-big-screen-photos-widget).
+
+For **RSS feed**, paste a public RSS or Atom URL (for example `https://feeds.bbci.co.uk/news/rss.xml`) in the widget settings. Feeds are fetched and cached by the Oppidum server — the display never contacts the feed directly — and headlines are rendered as plain text. Use the refresh interval to choose how often each feed is rechecked; the display still picks up new items within 30 seconds once the server cache refreshes.
 
 ## Multiple boards and rotation
 
@@ -60,7 +74,7 @@ Turn on **Rotate boards on this display** in the editor's left column, pick a sw
 
 ## Text size
 
-Each board has a **Text size** control in its Board settings (80%–160%, default **110%**) with quick presets at 90/100/110/125/150%. It scales the typography across every widget (headers, clocks, agenda, tasks, lists, calendar and weather) for easier reading from across the room without changing the widget layout. The setting is saved per board, so different boards or the same display in day/night or rotation can use different sizes, and it is included in copied/imported board config.
+Each board has a **Text size** control in its Board settings (80%–160%, default **110%**) with quick presets at 90/100/110/125/150%. It scales the typography across every widget (headers, clocks, agenda, tasks, lists, calendar, weather and RSS feed) for easier reading from across the room without changing the widget layout. The setting is saved per board, so different boards or the same display in day/night or rotation can use different sizes, and it is included in copied/imported board config.
 
 ## Themes and day/night colours
 
