@@ -2276,11 +2276,18 @@ function DisplaysTab() {
           ))}
         </div>
 
-        <div className="panel-soft stack-sm">
-          <strong className="small">Photo albums</strong>
-          <p className="help">
-            Connect a photo library so a <strong>Photos</strong> widget can pick an album. Immich is supported: create an API key in Immich under Account settings → API keys with the <code>album.read</code>, <code>asset.read</code> and <code>asset.view</code> permissions (Immich v4 lists album photos via metadata search, which needs asset.read, and thumbnails need asset.view), then paste it here. Keys are stored encrypted and photos are fetched through this server.
-          </p>
+        <details className="provider-accordion">
+          <summary>External Providers</summary>
+          <div className="provider-accordion-body stack-sm">
+            <details className="provider-accordion provider-accordion-nested">
+              <summary>
+                🖼️ Immich
+                {photoSources.length > 0 ? <span className="badge">{photoSources.length} connected</span> : null}
+              </summary>
+              <div className="provider-accordion-body stack-sm">
+                <p className="help" style={{ marginTop: 0 }}>
+                  Connect a photo library so a <strong>Photos</strong> widget can pick an album. Create an API key in Immich under Account settings → API keys with the <code>album.read</code>, <code>asset.read</code> and <code>asset.view</code> permissions (Immich v4 lists album photos via metadata search, which needs asset.read, and thumbnails need asset.view), then paste it here. Keys are stored encrypted and photos are fetched through this server.
+                </p>
           {photoSources.length === 0 ? <p className="help">No photo libraries connected yet.</p> : null}
           {photoSources.map((ps) => (
             <div key={ps.id} className="data-row">
@@ -2328,7 +2335,10 @@ function DisplaysTab() {
               {photoBusy ? 'Testing connection…' : 'Connect Immich'}
             </button>
           </form>
-        </div>
+              </div>
+            </details>
+          </div>
+        </details>
       </section>
     </div>
   );

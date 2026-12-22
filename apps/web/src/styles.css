@@ -3742,6 +3742,50 @@ select.input-sm {
 }
 .advanced-details > summary:hover { color: var(--teal-deep); }
 
+.provider-accordion {
+  background: var(--surface-2);
+  border: 1.5px solid var(--line);
+  border-radius: var(--radius-lg);
+  padding: 0;
+}
+.provider-accordion > summary {
+  cursor: pointer;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 14px;
+  font-weight: 800;
+  font-size: 0.86rem;
+  color: var(--ink);
+}
+.provider-accordion > summary::-webkit-details-marker { display: none; }
+.provider-accordion > summary::before {
+  content: "▸";
+  color: var(--teal-deep);
+  font-size: 0.9rem;
+  line-height: 1;
+  transition: transform 0.15s ease;
+}
+.provider-accordion[open] > summary::before { transform: rotate(90deg); }
+.provider-accordion > summary:hover { color: var(--teal-deep); }
+.provider-accordion > summary .badge { margin-left: auto; }
+.provider-accordion-body {
+  padding: 0 14px 14px;
+  border-top: 1.5px solid var(--line);
+  padding-top: 12px;
+}
+.provider-accordion-nested {
+  background: var(--surface);
+}
+.provider-accordion-nested > summary {
+  padding: 11px 12px;
+  font-size: 0.82rem;
+}
+.provider-accordion-nested > .provider-accordion-body {
+  padding: 10px 12px 12px;
+}
+
 /* Agenda event card with optional expandable notes */
 .agenda-card.agenda-event {
   display: block;

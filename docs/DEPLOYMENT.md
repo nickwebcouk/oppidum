@@ -106,7 +106,7 @@ docker compose exec -e ADMIN_NEW_PASSWORD='a-new-long-password' oppidum node_mod
 
 ## Immich photo albums (Big Screen Photos widget)
 
-Admin → Displays → Photo albums connects an Immich server URL + API key. Before connecting it, create an album in Immich and add photos to it — the widget slideshow cycles through the selected album, and an empty album will show nothing. Oppidum calls only these Immich endpoints:
+Admin → Displays → External Providers → Immich connects an Immich server URL + API key. Before connecting it, create an album in Immich and add photos to it — the widget slideshow cycles through the selected album, and an empty album will show nothing. Oppidum calls only these Immich endpoints:
 
 - `GET /api/albums` and `GET /api/albums/:id` — requires **`album.read`**
 - `POST /api/search/metadata` (filtered by `albumIds`) — requires **`asset.read`**. Immich v4 no longer returns album assets from `GET /api/albums/:id`, so Oppidum uses metadata search to list the photos in the selected album.
