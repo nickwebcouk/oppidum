@@ -187,9 +187,7 @@ You can also publish secret read-only ICS links scoped to one member's view for 
 
 **Big Screen** is a built-in TV dashboard. Pair a TV, tablet, kiosk browser or Raspberry Pi from **Admin → Displays** and pick from clock, up next, month calendar, tasks, lists, weather, an Immich photo album slideshow and RSS/Atom news feeds. Displays can be renamed and given a slug so another screen can join the same board set from `/display/<slug>` (display links always start with `/display/`). Drag widgets onto a 12×8 landscape or 8×12 portrait grid, name up to 12 boards per display, rotate them on a schedule, customise colours, per-board text size (60–140%, default 100% with roomy TV-first typography) and scrolling long-text titles (with a per-board switch), and turn on automatic day/night themes that follow sunrise and sunset for your location. See [docs/DISPLAY.md](docs/DISPLAY.md) for the full board-building guide.
 
-![Oppidum's Big Screen board on a kitchen TV](docs/images/bigscreen.png?v=3)
-
-The Family board and Photos board above are two of the three boards on the demo display; the Photos board uses the bundled demo album with six illustrated snaps (including one pelican on a bike).
+The GIF below shows two of the three boards on the demo display: the Family board for 5 seconds, then the Photos board for 5 seconds (with the bundled demo album and one pelican on a bike).
 
 ![Oppidum Big Screen switching between the Family board and the Photos board every 5 seconds](docs/images/bigscreen-boards.gif)
 
