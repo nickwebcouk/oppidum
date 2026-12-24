@@ -18,12 +18,6 @@ Self-hosted · one Docker container · SQLite · installable PWA · invites, not
 > [!NOTE]
 > This project was pair-programmed with an AI. It provided the speed, confidence, and intricate knowledge of various web technologies; I provided the prompts, the debugging, and the panic when things didn't work or look right.
 
-## ✨ What's new
-
-- **Reworked font sizes for more visual display** — Big Screen's base typography is now larger with **100%** as the default, a per-board **60–140%** range, and auto-fitting clock and weather widgets.
-- **Added scrolling text for longer entries** — overflowing agenda, task, list and calendar text scrolls in sync, holds at the end, then resets together; a per-board **Scroll long text** switch can turn it off.
-- **Demo and Big Screen polish** — editable demo display boards, a pretend Immich album (including a pelican on a bike), graceful resets and a looping Big Screen boards GIF in this README.
-
 ## Why?
 
 I've had a centrally organised family iCal calendar for years — each device syncs to it, and it helps plan a busy life with family. To make it easy, everyone logs in to the same calendar with the same details, and we just add our name at the end if an entry is ambiguous (dentist appointment, doctor appointment, etc.). I also have my own tasks, but I wanted tasks to be assignable to me, as I have a habit of forgetting about things unless they're tagged for me — so I started looking at systems I could use. None fit the bill quite right.
