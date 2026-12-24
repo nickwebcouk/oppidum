@@ -282,6 +282,19 @@ Contributions are welcome from both humans and AIs working with humans — once 
 
 ---
 
+## Disclaimer
+
+Oppidum is provided **“as is”**, without warranty of any kind, express or implied, including merchantability, fitness for a particular purpose and non-infringement. The full warranty disclaimer and limitation of liability are in the [AGPL-3.0 licence](LICENSE) (sections 15–16). In plain English:
+
+- **This is a self-hosted hobby project**, maintained on a best-effort basis. There is no guarantee of availability, data integrity or fitness for a particular purpose, and no SLA.
+- **You are responsible for your deployment** — HTTPS, firewall, access control, updates, backups, and protecting `/data/oppidum` (database, uploads, `secret.key` and backups). Test that you can restore your backups.
+- **Data loss can happen.** Keep independent backups of anything you cannot afford to lose, and don't make Oppidum the only copy of important records.
+- **Third-party services are outside our control** — CalDAV servers, Google Calendar, Microsoft 365, Immich, weather lookups, RSS feeds and your reverse proxy may change, fail or have their own security issues.
+- **Use at your own risk.** To the fullest extent permitted by law, the maintainers are not liable for any loss or damage arising from the software or your use of it — including lost data, downtime, security incidents or missed reminders.
+- **Don't use the public demo for real data** — it is public and resets periodically. Don't expose an unconfigured instance to the internet.
+
+---
+
 ## Licence
 
 Oppidum is licensed under the **GNU Affero General Public License v3.0 only** (`AGPL-3.0-only`) — see [LICENSE](LICENSE) for the full text. Third-party components and their copyright/licence notices are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
@@ -290,6 +303,7 @@ Oppidum is licensed under the **GNU Affero General Public License v3.0 only** (`
 
 - [Household user manual](apps/web/public/manual.html) — plain-language guide to every tab, Big Screen and setting (also at [oppidum.uk/manual.html](https://oppidum.uk/manual.html) and `/manual.html` on your instance)
 - [API reference](https://oppidum.uk/api/) — read-only Swagger docs covering expected requests and example success/error replies
+- [SECURITY.md](SECURITY.md) — vulnerability disclosure policy and security architecture summary
 - [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) — deployment, HTTPS reverse proxy, backups
 - [docs/DISPLAY.md](docs/DISPLAY.md) — pairing a display and building your own Big Screen boards
 - [docs/CALENDAR.md](docs/CALENDAR.md) — the Radicale/CalDAV calendar contract

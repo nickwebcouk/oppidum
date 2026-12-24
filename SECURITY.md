@@ -36,6 +36,8 @@ This is a volunteer-maintained hobby project, so the timelines below are best-ef
 
 We will keep you updated if a fix takes longer, credit you in the advisory or release notes if you want, and coordinate disclosure. Please allow a reasonable period (normally up to 90 days, or until a fix is released) before publishing details.
 
+There is **no bug bounty or paid reward** — this is a volunteer project. We also cannot guarantee confidentiality beyond the private GitHub advisory system and our own reasonable care.
+
 ## Supported versions
 
 Only the **latest commit on `main`** and the **latest published container image** (`ghcr.io/nickwebcouk/oppidum:latest`) are supported with security fixes.
