@@ -29,6 +29,6 @@
   "devDependencies": {
     "@types/node": "^26.6.12",
     "@types/web-push": "^3.6.4",
-    "typescript": "^6.0.0"
+    "typescript": "^7.1.2"
   }
 }
