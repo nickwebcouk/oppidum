@@ -44,7 +44,9 @@ There's more to explore, including custom themes and automatic day/night mode fo
 
 Deploy with Docker (it's two files), or build from source on any always-on computer (a Raspberry Pi Zero 2 W will handle this with ease — and if you hook it up to a display, you also have the family calendar running!).
 
-If you use this, please let me know if it's helpful, and raise any bugs or issues on [GitHub](https://github.com/nickwebcouk/oppidum/issues). There's no tracking or analytics — I have no idea if it's 0 or 1,000 people using it — so feedback really helps me develop!
+If you use this, please let me know if it's helpful, ask questions in [GitHub Discussions](https://github.com/nickwebcouk/oppidum/discussions), and raise confirmed bugs or feature requests on [GitHub Issues](https://github.com/nickwebcouk/oppidum/issues). There's no tracking or analytics — I have no idea if it's 0 or 1,000 people using it — so feedback really helps me develop!
+
+Please report security vulnerabilities privately as described in [SECURITY.md](SECURITY.md) — never in a public issue.
 
 ## 🚀 Quick Setup via docker compose
 
@@ -275,10 +277,12 @@ Full deployment notes: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
 Contributions are welcome from both humans and AIs working with humans — once a human has verified the issue and confirmed it is worth doing.
 
-- **Open an issue first.** Describe the problem or idea, steps to reproduce (for bugs), expected vs actual behaviour, and your environment (Oppidum version/commit from `/api/version`, deployment method, browser/device for UI issues).
+- **Ask questions in [Discussions](https://github.com/nickwebcouk/oppidum/discussions)**, and open an issue for a confirmed bug or concrete feature request. Describe the problem, steps to reproduce, expected vs actual behaviour, and your environment.
 - **Humans verify the issue.** A human should confirm the bug or approve the proposed change before implementation starts, and review AI-assisted work before it is merged.
 - **Disclose AI assistance.** If an AI helped write the issue, code, tests or docs, say so and name the tool/model used. The human submitting the change remains responsible for verifying it.
 - **Keep pull requests focused.** Link the issue, explain what changed and why, include tests or typecheck results (`npm run typecheck`, `npm test`), and add screenshots for UI changes. Please don't include secrets, real family data or instance backups.
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the full guide, [SUPPORT.md](SUPPORT.md) for where to get help, [SECURITY.md](SECURITY.md) for private vulnerability reporting, and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) for community expectations.
 
 ---
 
@@ -304,6 +308,9 @@ Oppidum is licensed under the **GNU Affero General Public License v3.0 only** (`
 - [Household user manual](apps/web/public/manual.html) — plain-language guide to every tab, Big Screen and setting (also at [oppidum.uk/manual.html](https://oppidum.uk/manual.html) and `/manual.html` on your instance)
 - [API reference](https://oppidum.uk/api/) — read-only Swagger docs covering expected requests and example success/error replies
 - [SECURITY.md](SECURITY.md) — vulnerability disclosure policy and security architecture summary
+- [CONTRIBUTING.md](CONTRIBUTING.md) — development setup, PR expectations and AI disclosure
+- [SUPPORT.md](SUPPORT.md) — where to get help and what is supported
+- [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) — community expectations
 - [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) — deployment, HTTPS reverse proxy, backups
 - [docs/DISPLAY.md](docs/DISPLAY.md) — pairing a display and building your own Big Screen boards
 - [docs/CALENDAR.md](docs/CALENDAR.md) — the Radicale/CalDAV calendar contract

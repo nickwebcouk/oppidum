@@ -6,6 +6,10 @@ on:
     tags: ['v*']
     paths-ignore:
       - 'README.md'
+      - 'SECURITY.md'
+      - 'CONTRIBUTING.md'
+      - 'CODE_OF_CONDUCT.md'
+      - 'SUPPORT.md'
       - 'docs/**'
       - 'DESIGN.md'
       - 'PRODUCT.md'

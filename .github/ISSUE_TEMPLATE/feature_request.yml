@@ -1,0 +1,54 @@
+name: Feature request
+description: Suggest a new feature or improvement for Oppidum.
+title: "[Feature]: "
+labels:
+  - enhancement
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for suggesting an improvement. Please search existing issues and discussions first, and check whether it is already listed under Known limits in the README.
+
+        Ideas can also be discussed in [GitHub Discussions](https://github.com/nickwebcouk/oppidum/discussions) before an issue is opened.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem would this solve?
+      description: Describe the need or frustration, not just the proposed implementation.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: What would you like Oppidum to do?
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Any workarounds or other approaches you have thought about.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Which part of Oppidum does this affect?
+      options:
+        - Today / Tasks / Calendar / Lists
+        - Big Screen / display
+        - Admin console / setup / invites
+        - API / integrations / PWA
+        - Docs / deployment
+        - Not sure / other
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checklist
+      options:
+        - label: I searched existing issues and discussions for this idea.
+          required: true
+        - label: I understand this is a volunteer hobby project and there is no guarantee a request will be implemented or delivered by a particular date.
+          required: true
+        - label: If AI helped write this request, I have disclosed the tool/model used.

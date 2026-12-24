@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Bell, Check, CloudOff, Copy, Fingerprint, KeyRound, LogOut, MapPin, Moon, RefreshCw, ShieldCheck, Smile, Smartphone, Sun, SunMoon } from 'lucide-react';
+import { Bell, BookOpen, Check, CloudOff, Copy, ExternalLink, Fingerprint, KeyRound, LogOut, MapPin, MessagesSquare, Moon, RefreshCw, ShieldCheck, Smile, Smartphone, Sun, SunMoon } from 'lucide-react';
 import QRCode from 'qrcode';
 import { browserSupportsWebAuthn, startRegistration } from '@simplewebauthn/browser';
 import { COLOUR_THEMES, MEMBER_COLORS, isSingleGrapheme, singleGrapheme, type ApiKeyRecord } from '@oppidum/shared';
@@ -1163,6 +1163,29 @@ export function SettingsPage() {
               <LogOut size={15} /> Sign out this device
             </button>
           )}
+        </section>
+
+        <section className="panel">
+          <h2 className="section-title" style={{ marginBottom: 10 }}>
+            <BookOpen size={18} /> About Oppidum
+          </h2>
+          <p className="help" style={{ marginBottom: 10 }}>
+            Oppidum is free and open-source software licensed under <strong>AGPL-3.0-only</strong>. Source code, releases and the issue tracker are on GitHub. It is provided “as is” with no warranty — keep and test your own backups.
+          </p>
+          <div className="chips">
+            <a className="btn btn-ghost btn-sm" href="https://github.com/nickwebcouk/oppidum" target="_blank" rel="noreferrer">
+              <ExternalLink size={14} /> Source code
+            </a>
+            <a className="btn btn-ghost btn-sm" href="https://github.com/nickwebcouk/oppidum/discussions" target="_blank" rel="noreferrer">
+              <MessagesSquare size={14} /> Questions &amp; help
+            </a>
+            <a className="btn btn-ghost btn-sm" href="https://github.com/nickwebcouk/oppidum/blob/main/SECURITY.md" target="_blank" rel="noreferrer">
+              <ShieldCheck size={14} /> Security policy
+            </a>
+            <a className="btn btn-ghost btn-sm" href="/manual.html" target="_blank" rel="noreferrer">
+              <BookOpen size={14} /> Household manual
+            </a>
+          </div>
         </section>
       </div>
     </>
