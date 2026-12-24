@@ -6,8 +6,8 @@ Big Screen is Oppidum's built-in TV dashboard. It is part of the core app — th
 
 A **display** in Oppidum is a named board set: it has a name, a unique slug, its boards, rotation, orientation and view. Each physical **screen** that shows it has its own read-only token, so one display can appear on several TVs/tablets at once. Screens can be approved, moved or revoked individually without changing the display's boards.
 
-- **Rename or re-slug a display:** **Admin → Displays → Rename**. The slug is used in the display link `https://<your-oppidum>/display/<slug>` and the short link `https://<your-oppidum>/<slug>`. Changing a slug keeps already-paired screens connected; update bookmarks to the new link.
-- **Adding another screen to an existing display:** open its slug link (for example `/display/kitchen` or `/kitchen`) on the new screen. It shows a pairing request waiting for admin approval; in **Admin → Displays → Waiting for approval**, approve the request shown as **Add screen to Kitchen**. That screen then shows the same boards and view.
+- **Rename or re-slug a display:** **Admin → Displays → Rename**. The slug is used in the display link `https://<your-oppidum>/display/<slug>`. There is no short `/<slug>` alias — display links always start with `/display/`. Changing a slug keeps already-paired screens connected; update bookmarks to the new link.
+- **Adding another screen to an existing display:** open its display link (for example `/display/kitchen`) on the new screen. It shows a pairing request waiting for admin approval; in **Admin → Displays → Waiting for approval**, approve the request shown as **Add screen to Kitchen**. That screen then shows the same boards and view.
 - **New display:** open `/display` on the screen, approve the code and create a new display, or choose an existing display under **Show boards from** to attach this screen to its boards.
 - **Move screens between displays:** in **Admin → Displays**, use **Move** on a screen under its current display.
 - **Revoke:** **Revoke screen** disconnects just that screen; **Manage → Revoke all screens** disconnects every screen on a display. A revoked screen returns to the pairing request screen.
@@ -74,7 +74,7 @@ Turn on **Rotate boards on this display** in the editor's left column, pick a sw
 
 ## Text size
 
-Each board has a **Text size** control in its Board settings (80%–160%, default **110%**) with quick presets at 90/100/110/125/150%. It scales the typography across every widget (headers, clocks, agenda, tasks, lists, calendar, weather and RSS feed) for easier reading from across the room without changing the widget layout. The setting is saved per board, so different boards or the same display in day/night or rotation can use different sizes, and it is included in copied/imported board config.
+Each board has a **Text size** control in its Board settings (60%–140%, default **100%**) with quick presets at 80/90/100/110/125/140%. The base typography is already sized for viewing across the room; the control scales it across every widget (headers, clocks, agenda, tasks, lists, calendar, weather and RSS feed) without changing the widget layout. A **Scroll long text** switch under Board settings turns the sideways scroller on or off (on by default). The setting is saved per board, so different boards or the same display in day/night or rotation can use different sizes, and it is included in copied/imported board config. When a title or list item is too long to fit and scrolling is on, it scrolls horizontally to reveal the full text, pauses, jumps back to the start and repeats after a short delay. All scrolling entries on a board start together, move at the same speed, hold their full text and reset together (disabled when the device requests reduced motion).
 
 ## Themes and day/night colours
 
@@ -89,7 +89,7 @@ Every board has a day palette and an optional night palette:
 - **Copy config** copies the current board as JSON.
 - **Import JSON** adds pasted JSON as a new board without touching existing boards.
 
-Imported configs are validated before loading: widgets must use known types, fit the display's grid (12 × 8 landscape or 8 × 12 portrait) without overlapping, and colours must be valid hex values. The config includes day/night colours, offsets, header option, text size, board name and widgets; an imported board adopts the current display orientation.
+Imported configs are validated before loading: widgets must use known types, fit the display's grid (12 × 8 landscape or 8 × 12 portrait) without overlapping, and colours must be valid hex values. The config includes day/night colours, offsets, header option, text size, scroll-text option, board name and widgets; an imported board adopts the current display orientation.
 
 ## Practical notes
 

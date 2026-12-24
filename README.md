@@ -9,14 +9,20 @@
 Self-hosted · one Docker container · SQLite · installable PWA · invites, not sign-ups
 
 > [!TIP]
-> **Take it for a test drive:** try the live demo at **[demo.oppidum.uk](https://demo.oppidum.uk)** — no sign-up or password needed, with sample data that resets every 10 minutes. Uploads, sharing, calendar feeds and admin changes are disabled in the demo.
+> **Take it for a test drive:** try the live demo at **[demo.oppidum.uk](https://demo.oppidum.uk)** — no sign-up or password needed, with sample data that resets every 10 minutes. There's also a pre-paired Big Screen display to try at **[demo.oppidum.uk/display](https://demo.oppidum.uk/display)** — rearrange its boards, change text sizes and themes under Admin → Displays → Edit board (RSS widgets are disabled). Uploads, sharing, calendar feeds, display pairing and admin changes are disabled in the demo.
 
-![Oppidum's Today page on a laptop, with events, tasks and lists for a made-up family](docs/images/today-desktop.png?v=2)
+![Oppidum's Today page on a laptop, with events, tasks and lists for a made-up family](docs/images/today-desktop.png?v=3)
 
 ## 🤖 AI Disclosure
 
 > [!NOTE]
 > This project was pair-programmed with an AI. It provided the speed, confidence, and intricate knowledge of various web technologies; I provided the prompts, the debugging, and the panic when things didn't work or look right.
+
+## ✨ What's new
+
+- **Reworked font sizes for more visual display** — Big Screen's base typography is now larger with **100%** as the default, a per-board **60–140%** range, and auto-fitting clock and weather widgets.
+- **Added scrolling text for longer entries** — overflowing agenda, task, list and calendar text scrolls in sync, holds at the end, then resets together; a per-board **Scroll long text** switch can turn it off.
+- **Demo and Big Screen polish** — editable demo display boards, a pretend Immich album (including a pelican on a bike), graceful resets and a looping Big Screen boards GIF in this README.
 
 ## Why?
 
@@ -112,9 +118,9 @@ Everyone signs in on their own device with email and password (passkeys and auth
 
 Some of us run a homelab, a small IT pile, or just the Wi-Fi for a household of five. The same task board already has everything a ticket queue needs:
 
-![The task board with custom statuses and labels](docs/images/tasks-board.png?v=2)
+![The task board with custom statuses and labels](docs/images/tasks-board.png?v=3)
 
-![A task open in the detail drawer: status, priority, category, assignees, due date and labels](docs/images/task-detail.png?v=2)
+![A task open in the detail drawer: status, priority, category, assignees, due date and labels](docs/images/task-detail.png?v=3)
 
 - **Statuses** — *To do → In progress → Blocked → Done*, or rename and add your own.
 - **Categories / work streams** — *Kitchen*, *DIY*, *Homelab*, *Devices*, *School*; shared across tasks and lists.
@@ -169,7 +175,7 @@ Spring clean your calendar clutter: **one shared family calendar, viewed through
 
 You can also publish secret read-only ICS links scoped to one member's view for Apple Calendar, Google or Outlook, share individual events with guests (off by default, admin-gated), and send RSVPs from inside Oppidum.
 
-![The family calendar in month view, colour-coded by calendar](docs/images/calendar-month.png?v=2)
+![The family calendar in month view, colour-coded by calendar](docs/images/calendar-month.png?v=3)
 
 ---
 
@@ -177,13 +183,15 @@ You can also publish secret read-only ICS links scoped to one member's view for 
 
 **Lists** are shared checklists with quantities, notes and optional categories — one shopping list can split *Christmas dinner* from *Normal shopping* without losing its mind, and any item can be promoted into a task that carries its category with it.
 
-![The Lists page with grouped shopping items](docs/images/lists.png?v=2)
+![The Lists page with grouped shopping items](docs/images/lists.png?v=3)
 
-**Big Screen** is a built-in TV dashboard. Pair a TV, tablet, kiosk browser or Raspberry Pi from **Admin → Displays** and pick from clock, up next, month calendar, tasks, lists, weather, an Immich photo album slideshow and RSS/Atom news feeds. Displays can be renamed and given a slug so another screen can join the same board set from `/display/<slug>` (or simply `/<slug>`). Drag widgets onto a 12×8 landscape or 8×12 portrait grid, name up to 12 boards per display, rotate them on a schedule, customise colours and per-board text size (80–160%), and turn on automatic day/night themes that follow sunrise and sunset for your location. See [docs/DISPLAY.md](docs/DISPLAY.md) for the full board-building guide.
+**Big Screen** is a built-in TV dashboard. Pair a TV, tablet, kiosk browser or Raspberry Pi from **Admin → Displays** and pick from clock, up next, month calendar, tasks, lists, weather, an Immich photo album slideshow and RSS/Atom news feeds. Displays can be renamed and given a slug so another screen can join the same board set from `/display/<slug>` (display links always start with `/display/`). Drag widgets onto a 12×8 landscape or 8×12 portrait grid, name up to 12 boards per display, rotate them on a schedule, customise colours, per-board text size (60–140%, default 100% with roomy TV-first typography) and scrolling long-text titles (with a per-board switch), and turn on automatic day/night themes that follow sunrise and sunset for your location. See [docs/DISPLAY.md](docs/DISPLAY.md) for the full board-building guide.
 
-![Oppidum's Big Screen board on a kitchen TV](docs/images/bigscreen.png?v=2)
+![Oppidum's Big Screen board on a kitchen TV](docs/images/bigscreen.png?v=3)
 
-<!-- Photo-board GIF slot: add a Big Screen Photos widget GIF (Immich album slideshow) at docs/images/bigscreen-photos.gif and reference it here. -->
+The Family board and Photos board above are two of the three boards on the demo display; the Photos board uses the bundled demo album with six illustrated snaps (including one pelican on a bike).
+
+![Oppidum Big Screen switching between the Family board and the Photos board every 5 seconds](docs/images/bigscreen-boards.gif)
 
 The display gets a read-only token scoped to one view (household, or one adult). The Immich key stays on the server, the display runs in a sandboxed iframe, and revoking the display in admin stops it immediately.
 
@@ -195,7 +203,7 @@ To use the Photos widget, connect your Immich server under **Admin → Displays 
 
 The whole thing is an installable PWA. On mobile the day is one scroll, and the bottom bar gets you to Tasks, Calendar and Lists with a thumb.
 
-![Oppidum Today on a phone](docs/images/today-mobile.png?v=2)
+![Oppidum Today on a phone](docs/images/today-mobile.png?v=3)
 
 A few details that make daily use nice:
 
@@ -241,6 +249,7 @@ Full deployment notes: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 3. **Admin → Calendars** — create a calendar, connect CalDAV (or Google/Microsoft with your own OAuth app), make one default.
 4. **Admin → Displays** — pair a spare screen and build its board.
 5. Optional: **Admin → Household** — set a weather location and download a backup.
+6. Optional for API developers: create an API key in **Settings → API keys**, then switch on interactive Swagger docs under **Admin → API & docs** (served at `/api/docs`; turns off automatically if the last active key is revoked).
 
 ---
 
@@ -287,6 +296,8 @@ Oppidum is licensed under the **GNU Affero General Public License v3.0 only** (`
 
 ## More reading
 
+- [Household user manual](apps/web/public/manual.html) — plain-language guide to every tab, Big Screen and setting (also at [oppidum.uk/manual.html](https://oppidum.uk/manual.html) and `/manual.html` on your instance)
+- [API reference](https://oppidum.uk/api/) — read-only Swagger docs covering expected requests and example success/error replies
 - [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) — deployment, HTTPS reverse proxy, backups
 - [docs/DISPLAY.md](docs/DISPLAY.md) — pairing a display and building your own Big Screen boards
 - [docs/CALENDAR.md](docs/CALENDAR.md) — the Radicale/CalDAV calendar contract

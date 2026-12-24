@@ -850,6 +850,11 @@ export function SettingsPage() {
           <p className="help" style={{ marginBottom: 12 }}>
             Keys are shown once when created and stored hashed on the server. Changing your password doesn’t disconnect them — revoke any you no longer need here.
           </p>
+          {member?.role === 'admin' ? (
+            <p className="help" style={{ marginBottom: 12 }}>
+              Want a browsable API reference for developers? Once an active API key exists, turn on Swagger docs in <a href="/admin?tab=api">Admin → API &amp; docs</a>.
+            </p>
+          ) : null}
 
           {newKeyToken ? (
             <div className="panel-warn stack-sm" style={{ marginBottom: 12 }}>
@@ -1129,6 +1134,9 @@ export function SettingsPage() {
           </h2>
           <p className="help" style={{ marginBottom: 10 }}>
             Your account can be signed in on several devices. If a device is lost or shared by mistake, an admin can revoke its session under Admin → Members → Devices & keys. Signing out here ends this device’s session on the server and clears Oppidum’s local data from this browser.
+          </p>
+          <p className="help" style={{ marginBottom: 10 }}>
+            New here or want to look something up? <a href="/manual.html" target="_blank" rel="noreferrer">Open the household manual</a> — a plain-language guide to every tab and setting.
           </p>
           {confirmSignOut ? (
             <div className="row-center">

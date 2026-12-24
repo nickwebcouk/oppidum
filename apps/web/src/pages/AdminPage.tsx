@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import QRCode from 'qrcode';
 import {
   ArrowLeft,
+  BookOpen,
   CalendarDays,
   Check,
   ChevronDown,
@@ -42,6 +43,7 @@ const TABS = [
   ['statuses', 'Statuses & labels'],
   ['categories', 'Categories'],
   ['sharing', 'Sharing'],
+  ['api', 'API & docs'],
   ['household', 'Household & backups'],
 ] as const;
 const TAB_ALIASES: Record<string, Tab> = {
@@ -116,7 +118,7 @@ function AdminLogin({ onLogin }: { onLogin: (member: MemberRecord) => void }) {
           </div>
           <h1>Demo admin console</h1>
           <DemoDisabledNote>
-            The admin console is read-only in the demo. Choose the Admin user on the demo sign-in screen to look around.
+            The admin console is read-only in the demo, except editing the demo Big Screen layout under Displays. Choose the Admin user on the demo sign-in screen to look around.
           </DemoDisabledNote>
           <Link className="btn btn-primary btn-block" to="/login" style={{ marginTop: 12 }}>
             Go to demo sign in
@@ -2122,6 +2124,8 @@ function CalendarsTab() {
 }
 
 function DisplaysTab() {
+  const { bootstrap } = useApp();
+  const demo = !!bootstrap?.demo?.enabled;
   const [pairings, setPairings] = useState<any[]>([]);
   const [displays, setDisplays] = useState<any[]>([]);
   const [members, setMembers] = useState<any[]>([]);
@@ -2259,8 +2263,13 @@ function DisplaysTab() {
             Big Screen is built into Oppidum: pair a TV, kiosk or spare screen and build its boards here. Each display has a name, slug and boards, and one or more screens can show it. Screens run in a sandboxed frame with a read-only token — they cannot see admin data, edit anything or access Oppidum’s sign-in tokens.
           </p>
           <p className="help">
-            A screen gets a read-only token scoped to the display’s <strong>household view</strong> (only items shared with all adults) or a chosen member’s view (as a regular member, never admin). Open a display’s slug link like <code>/display/kitchen</code> (or <code>/kitchen</code>) on another screen to request adding it to that display. Rename displays or change slugs without disconnecting screens; revoke one screen or all screens at any time.
+            A screen gets a read-only token scoped to the display’s <strong>household view</strong> (only items shared with all adults) or a chosen member’s view (as a regular member, never admin). Open a display’s slug link like <code>/display/kitchen</code> on another screen to request adding it to that display (display links always start with <code>/display/</code> — there is no short <code>/kitchen</code> address). Rename displays or change slugs without disconnecting screens; revoke one screen or all screens at any time.
           </p>
+          {demo ? (
+            <DemoDisabledNote>
+              Demo mode: <strong>Edit board</strong> on the pre-paired Demo Big Screen is enabled so you can rearrange widgets, change text sizes, themes and rotation and try the pretend Immich album. Pairing, renaming, revoking and RSS feed widgets are disabled; changes reset with the demo.
+            </DemoDisabledNote>
+          ) : null}
         </div>
 
         <div className="row-center" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
@@ -2299,7 +2308,7 @@ function DisplaysTab() {
                       {d.board_name || 'Default board'} · {d.view_member_name ? `Viewing as ${d.view_member_name}` : 'Household view'} · {devices.length} screen{devices.length === 1 ? '' : 's'} approved
                     </small>
                     <small>
-                      Add a screen: open <a href={`/display/${d.slug}`} target="_blank" rel="noreferrer"><code>/display/{d.slug}</code></a> or <code>/{d.slug}</code> on it, then approve the request here.
+                      Add a screen: open <a href={`/display/${d.slug}`} target="_blank" rel="noreferrer"><code>/display/{d.slug}</code></a> on it, then approve the request here.
                     </small>
                   </div>
                   <div className="chips">
@@ -2370,7 +2379,7 @@ function DisplaysTab() {
                       </div>
                     </div>
                     <p className="help" style={{ margin: 0 }}>
-                      Used in the display link: <code>/display/{renaming!.slug || 'slug'}</code> (or short link <code>/{renaming!.slug || 'slug'}</code>). Changing the slug keeps already-paired screens connected.
+                      Used in the display link: <code>/display/{renaming!.slug || 'slug'}</code>. Changing the slug keeps already-paired screens connected.
                     </p>
                     <div className="chips">
                       <button type="submit" className="btn btn-primary btn-sm" disabled={renameBusy || !renaming!.name.trim() || !renaming!.slug.trim()}>
@@ -2482,24 +2491,30 @@ function DisplaysTab() {
                 </strong>
                 <small>{ps.base_url}</small>
               </div>
-              <div className="chips">
-                {confirmPhotoSource === ps.id ? (
-                  <>
-                    <button type="button" className="btn btn-danger btn-sm" disabled={busy === `photo-source:${ps.id}`} onClick={() => void removePhotoSource(ps.id)}>
-                      Confirm remove source?
+              {!demo ? (
+                <div className="chips">
+                  {confirmPhotoSource === ps.id ? (
+                    <>
+                      <button type="button" className="btn btn-danger btn-sm" disabled={busy === `photo-source:${ps.id}`} onClick={() => void removePhotoSource(ps.id)}>
+                        Confirm remove source?
+                      </button>
+                      <button type="button" className="btn btn-ghost btn-sm" onClick={() => setConfirmPhotoSource(null)}>
+                        Keep
+                      </button>
+                    </>
+                  ) : (
+                    <button type="button" className="btn btn-quiet-danger btn-sm" onClick={() => setConfirmPhotoSource(ps.id)}>
+                      Remove
                     </button>
-                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => setConfirmPhotoSource(null)}>
-                      Keep
-                    </button>
-                  </>
-                ) : (
-                  <button type="button" className="btn btn-quiet-danger btn-sm" onClick={() => setConfirmPhotoSource(ps.id)}>
-                    Remove
-                  </button>
-                )}
-              </div>
+                  )}
+                </div>
+              ) : null}
             </div>
           ))}
+          {demo ? (
+            <DemoDisabledNote>Demo mode offers a bundled pretend Immich album above so you can preview and edit the Photos widget — connecting or removing real photo libraries is disabled.</DemoDisabledNote>
+          ) : null}
+          {!demo ? (
           <form className="stack-sm" onSubmit={connectPhotoSource}>
             <strong className="small">Connect Immich</strong>
             <div className="row">
@@ -2520,6 +2535,7 @@ function DisplaysTab() {
               {photoBusy ? 'Testing connection…' : 'Connect Immich'}
             </button>
           </form>
+          ) : null}
               </div>
             </details>
           </div>
@@ -3417,6 +3433,103 @@ function SharingTab() {
   );
 }
 
+function ApiDocsTab() {
+  const [status, setStatus] = useState<{ enabled: boolean; active_api_keys: number; url: string; spec_url: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const reload = useCallback(async () => {
+    const res = await adminApi('/api/admin/api-docs');
+    if (res.ok) setStatus(res.data);
+  }, []);
+  useEffect(() => {
+    void reload();
+  }, [reload]);
+  const toggle = async (next: boolean) => {
+    setBusy(true);
+    const res = await adminApi('/api/admin/api-docs', { method: 'PUT', body: { enabled: next } });
+    setBusy(false);
+    if (!res.ok) {
+      toast(apiError(res.data, 'Could not change the API docs setting.'), 'error');
+      await reload();
+      return;
+    }
+    setStatus(res.data);
+    toast(next ? 'API docs are on' : 'API docs are off', 'success');
+  };
+  const noKeys = !!status && status.active_api_keys < 1;
+  return (
+    <div className="stack">
+      <section className="panel stack">
+        <h2 className="section-title">
+          <BookOpen size={18} /> Swagger API docs
+        </h2>
+        <p className="help" style={{ margin: 0 }}>
+          Oppidum has a full HTTP API for scripts, Home Assistant and other integrations. API keys are created per member in{' '}
+          <Link to="/settings">Settings → API keys</Link> (an admin can choose a <strong>User data</strong> key or an <strong>Admin — all data</strong> key).
+        </p>
+        <p className="help" style={{ margin: 0 }}>
+          This switch publishes an interactive Swagger UI at <code>/api/docs</code> so API developers can read and try the endpoints. It can only be switched on while at least one active API key exists, and it turns itself off automatically if the last active key is revoked.
+        </p>
+        {status === null ? (
+          <p className="help">Loading API docs status…</p>
+        ) : (
+          <>
+            <div className="panel-warn stack-sm">
+              <strong className="small">What the switch does</strong>
+              <ul className="help" style={{ paddingLeft: 18, margin: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>
+                <li>When <strong>on</strong>, anyone who can reach this Oppidum address can read the API reference and see endpoint descriptions. They still need a valid API key to read or change household data.</li>
+                <li>When <strong>off</strong>, <code>/api/docs</code> returns a plain “not found” page — the reference is hidden.</li>
+                <li>API keys themselves are unaffected: scripts already using a key keep working whether the docs are on or off.</li>
+              </ul>
+            </div>
+            <label className="check-row" style={{ fontWeight: 800 }}>
+              <input type="checkbox" checked={status.enabled} disabled={busy || (noKeys && !status.enabled)} onChange={(e) => void toggle(e.target.checked)} />
+              Enable Swagger API docs
+            </label>
+            {noKeys ? (
+              <p className="help" style={{ margin: 0 }}>
+                No active API keys yet — <Link to="/settings">create an API key in Settings → API keys</Link> first. Once a key exists, this switch becomes available.
+              </p>
+            ) : (
+              <p className="help" style={{ margin: 0 }}>
+                {status.active_api_keys} active API key{status.active_api_keys === 1 ? '' : 's'}. Status:{' '}
+                <strong>{status.enabled ? 'ON — the Swagger UI is live.' : 'OFF — the API reference is hidden.'}</strong>
+              </p>
+            )}
+            {status.enabled ? (
+              <div className="panel-soft stack-sm">
+                <div className="row-center" style={{ justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                  <a className="btn btn-primary btn-sm" href={status.url} target="_blank" rel="noreferrer">
+                    <ExternalLink size={14} /> Open API docs
+                  </a>
+                  <button type="button" className="btn btn-ghost btn-sm" onClick={() => void copyText(status.url)}>
+                    <Copy size={14} /> Copy link
+                  </button>
+                </div>
+                <div className="field">
+                  <label htmlFor="api-docs-url">Share this link with API developers</label>
+                  <input id="api-docs-url" className="input input-sm" readOnly value={status.url} onFocus={(e) => e.currentTarget.select()} />
+                </div>
+                <div className="field">
+                  <label htmlFor="api-docs-spec">OpenAPI JSON (for code generators)</label>
+                  <div className="row-center">
+                    <input id="api-docs-spec" className="input input-sm" readOnly value={status.spec_url} onFocus={(e) => e.currentTarget.select()} />
+                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => void copyText(status.spec_url)}>
+                      <Copy size={14} /> Copy
+                    </button>
+                  </div>
+                </div>
+                <p className="help" style={{ margin: 0 }}>
+                  Tip: on the docs page, use <strong>Authorize</strong> to paste an API key once — Swagger UI will send it with “Try it out” requests. Keys are stored hashed and can be revoked in Settings or under each member’s <strong>Devices &amp; keys</strong>.
+                </p>
+              </div>
+            ) : null}
+          </>
+        )}
+      </section>
+    </div>
+  );
+}
+
 const TZ_OPTIONS = ['Europe/London', 'Europe/Dublin', 'Europe/Paris', 'Europe/Berlin', 'Europe/Madrid', 'Europe/Rome', 'Europe/Amsterdam', 'America/New_York', 'America/Chicago', 'America/Denver', 'America/Los_Angeles', 'Australia/Sydney', 'Pacific/Auckland', 'Asia/Singapore', 'UTC'];
 
 function HouseholdTab() {
@@ -3703,6 +3816,7 @@ function AdminConsole({ member, onSignedOut }: { member: MemberRecord; onSignedO
       {tab === 'statuses' ? <StatusesLabelsTab /> : null}
       {tab === 'categories' ? <CategoriesTab /> : null}
       {tab === 'sharing' ? <SharingTab /> : null}
+      {tab === 'api' ? <ApiDocsTab /> : null}
       {tab === 'household' ? <HouseholdTab /> : null}
       <p className="help" style={{ marginTop: 18 }}>
         <Link to="/today">← Back to Oppidum</Link> · Admin console · {new Date().getFullYear()}

@@ -220,11 +220,33 @@ export const DISPLAY_SHELL_JS = `(() => {
       sendInit();
     } else if (data.type === 'oppidum-display-auth-error') {
       writeToken(null);
-      void startPairing();
+      void tryDemoDisplay().then((handled) => { if (!handled) void startPairing(); });
     }
   });
 
-  async function main() {
+  async function tryDemoDisplay() {
+    const res = await api('/api/demo/display');
+    if (res.status === 404) return false;
+    stopPolling();
+    showPairing();
+    codeEl.textContent = 'DEMO';
+    hintEl.textContent = '';
+    if (res.ok && res.data && res.data.token) {
+      statusEl.className = 'status';
+      statusEl.textContent = 'Opening the demo Big Screen…';
+      writePending(null);
+      writeToken(res.data.token);
+      launchDisplay(res.data.token);
+      return true;
+    }
+    statusEl.className = res.status === 503 ? 'status' : 'status err';
+    statusEl.textContent = res.data.error || 'Could not open the demo Big Screen. Retrying…';
+    setTimeout(() => { if (!document.body.classList.contains('live')) void bootDisplay(); }, 4000);
+    return true;
+  }
+
+  async function bootDisplay() {
+    if (await tryDemoDisplay()) return;
     // Resume an unexpired pairing from before a reload.
     const pending = readPending();
     if (pending && new Date(pending.expires_at).getTime() > Date.now()) {
@@ -239,6 +261,6 @@ export const DISPLAY_SHELL_JS = `(() => {
     await startPairing();
   }
 
-  void main();
+  void bootDisplay();
 })();
 `;

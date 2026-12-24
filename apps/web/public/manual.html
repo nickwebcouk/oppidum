@@ -1,0 +1,885 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Oppidum — a manual for the household</title>
+  <meta name="description" content="A plain-language guide to everything in Oppidum: Today, Tasks, Calendar, Lists, Big Screen, Settings and the admin console." />
+  <meta name="color-scheme" content="light only" />
+  <link rel="icon" href="/favicon.ico" sizes="any" />
+  <link rel="icon" type="image/svg+xml" href="/icons/icon.svg" />
+  <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #fff4dc;
+      --surface: #fffcf5;
+      --surface-2: #fff8e9;
+      --ink: #1c2742;
+      --ink-soft: #4f5a73;
+      --line: rgba(28, 39, 66, 0.14);
+      --accent: #ffc83d;
+      --accent-soft: #ffe8a6;
+      --teal: #0e8f8b;
+      --teal-soft: #d8f3ef;
+      --tomato: #e5523a;
+      --tomato-soft: #ffe2dc;
+      --denim: #234a78;
+      --denim-soft: #e2ebf7;
+      --radius: 18px;
+      --shadow: 0 12px 30px rgba(28, 39, 66, 0.08);
+      --font-body: ui-rounded, "SF Pro Rounded", "Nunito Sans", "Segoe UI", system-ui, -apple-system, sans-serif;
+      --font-display: ui-rounded, "SF Pro Rounded", "Gabarito", "Trebuchet MS", var(--font-body);
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      color: var(--ink);
+      background:
+        radial-gradient(circle at 8% 4%, rgba(255, 200, 61, 0.32), transparent 32rem),
+        radial-gradient(circle at 92% 18%, rgba(14, 143, 139, 0.14), transparent 28rem),
+        var(--bg);
+      font-family: var(--font-body);
+      font-size: 16.5px;
+      line-height: 1.65;
+    }
+    a { color: var(--denim); text-underline-offset: 2px; }
+    a:hover { color: var(--teal); }
+    code, .kbd {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.88em;
+      background: rgba(28, 39, 66, 0.07);
+      border-radius: 6px;
+      padding: 1px 6px;
+    }
+    .kbd { border: 1px solid var(--line); background: #fff; box-shadow: 0 1px 0 rgba(28, 39, 66, 0.12); }
+    .page {
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 28px 22px 64px;
+      display: grid;
+      grid-template-columns: 270px minmax(0, 1fr);
+      gap: 32px;
+    }
+    /* ---------- Contents ---------- */
+    .toc {
+      position: sticky;
+      top: 20px;
+      align-self: start;
+      max-height: calc(100vh - 40px);
+      overflow: auto;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 16px 14px;
+      box-shadow: var(--shadow);
+      font-size: 0.92rem;
+    }
+    .toc strong {
+      display: block;
+      font-family: var(--font-display);
+      font-size: 0.78rem;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--ink-soft);
+      padding: 0 8px 8px;
+    }
+    .toc ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+    .toc a {
+      display: block;
+      padding: 6px 9px;
+      border-radius: 10px;
+      text-decoration: none;
+      color: var(--ink);
+      font-weight: 700;
+    }
+    .toc a:hover { background: var(--accent-soft); color: var(--ink); }
+    .toc .sub { margin-left: 15px; font-weight: 500; color: var(--ink-soft); font-size: 0.85rem; padding-top: 2px; padding-bottom: 2px; }
+    /* ---------- Hero ---------- */
+    .hero {
+      background: linear-gradient(135deg, #fff9ea 0%, #fff0c4 58%, #ffe1a1 100%);
+      border: 1px solid rgba(28, 39, 66, 0.12);
+      border-radius: 26px;
+      padding: 34px 32px 30px;
+      box-shadow: var(--shadow);
+      position: relative;
+      overflow: hidden;
+    }
+    .hero::after {
+      content: "";
+      position: absolute;
+      width: 260px; height: 260px;
+      right: -80px; top: -90px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 35%, #ffd65c, #ffb52e);
+      opacity: 0.55;
+    }
+    .hero > * { position: relative; z-index: 1; }
+    .brand-row { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; font-weight: 800; letter-spacing: 0.02em; }
+    .repo-link, .repo-link:link, .repo-link:visited {
+      margin-left: auto;
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 7px 12px;
+      border-radius: 999px;
+      background: var(--ink);
+      color: #fff;
+      font-size: 0.8rem;
+      font-weight: 800;
+      text-decoration: none;
+      white-space: nowrap;
+    }
+    .repo-link:hover, .repo-link:focus { background: var(--teal); color: #fff; }
+    .brand-mark {
+      width: 46px; height: 46px;
+      border-radius: 15px;
+      display: block;
+      flex: none;
+    }
+    .eyebrow {
+      display: inline-block;
+      margin: 0 0 8px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--ink);
+      color: #fff;
+      font-size: 0.72rem;
+      font-weight: 800;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+    }
+    h1 {
+      font-family: var(--font-display);
+      font-size: clamp(2rem, 4.5vw, 3.05rem);
+      line-height: 1.06;
+      margin: 0 0 12px;
+      letter-spacing: -0.02em;
+      max-width: 17ch;
+    }
+    .hero p { max-width: 62ch; color: #3b4560; margin: 0 0 8px; font-size: 1.05rem; }
+    .hero .version-note { margin-top: 16px; font-size: 0.86rem; color: var(--ink-soft); }
+    .hero p.eyebrow { color: #fff; margin: 0 0 8px; max-width: none; font-size: 0.72rem; }
+    .hero-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+    .pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      background: rgba(255, 255, 255, 0.74);
+      border: 1px solid rgba(28, 39, 66, 0.12);
+      border-radius: 999px;
+      padding: 5px 11px;
+      font-size: 0.84rem;
+      font-weight: 800;
+    }
+    /* ---------- Sections & cards ---------- */
+    main { min-width: 0; display: flex; flex-direction: column; gap: 26px; }
+    section.card {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 22px;
+      padding: 26px 28px;
+      box-shadow: 0 8px 22px rgba(28, 39, 66, 0.05);
+      scroll-margin-top: 18px;
+    }
+    .section-kicker {
+      font-size: 0.76rem; font-weight: 800; letter-spacing: 0.13em; text-transform: uppercase;
+      color: var(--teal); margin: 0 0 4px;
+    }
+    h2 {
+      font-family: var(--font-display);
+      font-size: clamp(1.55rem, 2.5vw, 2rem);
+      line-height: 1.15;
+      margin: 0 0 10px;
+      letter-spacing: -0.015em;
+    }
+    h3 {
+      font-family: var(--font-display);
+      font-size: 1.16rem;
+      margin: 24px 0 8px;
+      line-height: 1.25;
+    }
+    h4 { font-size: 0.98rem; margin: 16px 0 5px; }
+    p { margin: 0 0 11px; }
+    .lead { font-size: 1.06rem; color: #3b4560; }
+    .muted { color: var(--ink-soft); }
+    .small { font-size: 0.88rem; }
+    ul, ol { margin: 6px 0 12px; padding-left: 22px; }
+    li { margin: 4px 0; }
+    li > ul, li > ol { margin: 4px 0; }
+    strong { font-weight: 800; }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin: 14px 0; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 14px 0; }
+    .mini {
+      background: #fff;
+      border: 1px solid var(--line);
+      border-radius: 15px;
+      padding: 14px 15px;
+    }
+    .mini h4 { margin: 0 0 4px; display: flex; align-items: center; gap: 7px; }
+    .mini p { margin: 0; font-size: 0.93rem; color: var(--ink-soft); }
+    .mini .icon { font-size: 1.15rem; }
+    .callout {
+      border-radius: 14px;
+      padding: 12px 15px 12px 16px;
+      margin: 13px 0;
+      border-left: 5px solid var(--teal);
+      background: var(--teal-soft);
+      font-size: 0.95rem;
+    }
+    .callout p:last-child, .callout ul:last-child { margin-bottom: 0; }
+    .callout.note { border-left-color: var(--denim); background: var(--denim-soft); }
+    .callout.warn { border-left-color: var(--tomato); background: var(--tomato-soft); }
+    .callout.tip { border-left-color: #c99700; background: #fff3c9; }
+    .callout strong:first-child { display: block; margin-bottom: 2px; }
+    .table-wrap { overflow-x: auto; margin: 12px 0 16px; border: 1px solid var(--line); border-radius: 14px; background: #fff; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.93rem; min-width: 540px; }
+    th, td { text-align: left; vertical-align: top; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+    th { background: var(--surface-2); font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink-soft); }
+    tr:last-child td { border-bottom: none; }
+    td:first-child { font-weight: 800; white-space: nowrap; }
+    .steps { counter-reset: step; list-style: none; padding: 0; margin: 12px 0; display: flex; flex-direction: column; gap: 8px; }
+    .steps li {
+      counter-increment: step;
+      position: relative;
+      padding: 9px 12px 9px 46px;
+      background: #fff;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      margin: 0;
+    }
+    .steps li::before {
+      content: counter(step);
+      position: absolute; left: 12px; top: 9px;
+      width: 24px; height: 24px; border-radius: 50%;
+      background: var(--accent);
+      display: grid; place-items: center;
+      font-weight: 800; font-size: 0.82rem;
+    }
+    details.fold {
+      margin: 12px 0;
+      border: 1px solid var(--line);
+      border-radius: 13px;
+      background: #fff;
+      padding: 0 14px;
+    }
+    details.fold summary {
+      cursor: pointer;
+      padding: 11px 0;
+      font-weight: 800;
+      color: var(--denim);
+    }
+    details.fold[open] summary { border-bottom: 1px solid var(--line); margin-bottom: 10px; }
+    details.fold > :last-child { margin-bottom: 12px; }
+    .two-col { columns: 2; column-gap: 26px; }
+    .two-col li { break-inside: avoid; }
+    .disclaimer {
+      margin: 26px 4px 0;
+      font-size: 0.82rem;
+      color: var(--ink-soft);
+    }
+    footer {
+      margin-top: 30px;
+      padding: 20px 4px 0;
+      color: var(--ink-soft);
+      font-size: 0.86rem;
+      border-top: 1px dashed var(--line);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 18px;
+      justify-content: space-between;
+    }
+    @media (max-width: 980px) {
+      .page { grid-template-columns: 1fr; gap: 18px; padding-top: 16px; }
+      .toc { position: static; max-height: none; }
+      .toc ol { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 8px; }
+      .toc .sub { display: none; }
+      .grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 640px) {
+      body { font-size: 16px; }
+      .page { padding: 12px 12px 48px; }
+      .hero { padding: 24px 20px; border-radius: 20px; }
+      section.card { padding: 20px 17px; border-radius: 18px; }
+      .grid-2, .grid-3 { grid-template-columns: 1fr; }
+      .two-col { columns: 1; }
+      .toc ol { grid-template-columns: 1fr; }
+    }
+    @media print {
+      body { background: #fff; font-size: 11.5pt; }
+      .page { display: block; max-width: none; padding: 0; }
+      .toc { display: none; }
+      .hero, section.card, .mini, .callout, .steps li, .table-wrap { box-shadow: none; break-inside: avoid; }
+      section.card { border: none; padding: 0; margin: 0 0 18px; }
+      a { color: inherit; text-decoration: none; }
+    }
+  </style>
+</head>
+<body>
+<div class="page">
+  <nav class="toc" aria-label="Contents">
+    <strong>Contents</strong>
+    <ol>
+      <li><a href="#start">Start here</a></li>
+      <li><a href="#today">Today</a></li>
+      <li><a href="#tasks">Tasks</a></li>
+      <li><a href="#calendar">Calendar</a></li>
+      <li><a href="#lists">Lists</a></li>
+      <li><a href="#bigscreen">Big Screen</a></li>
+      <li><a href="#settings">Your settings</a></li>
+      <li><a href="#admin">Admin console</a></li>
+      <li><a href="#help">Quick answers</a></li>
+    </ol>
+  </nav>
+
+  <main>
+    <header class="hero">
+      <div class="brand-row">
+        <img class="brand-mark" src="/icons/icon.svg" width="46" height="46" alt="" />
+        Oppidum
+        <a class="repo-link" href="https://github.com/nickwebcouk/oppidum" target="_blank" rel="noreferrer">GitHub repo ↗</a>
+      </div>
+      <p class="eyebrow">A manual for the household</p>
+      <h1>Your family’s week, without the fuss.</h1>
+      <p class="lead">Oppidum is one calm place for what’s on today, who’s doing what, what’s coming up and what needs adding to the shopping list. It lives on your own server, works on phones, tablets and laptops, and keeps working when the Wi-Fi has a wobble.</p>
+      <div class="hero-chips" aria-label="What this manual covers">
+        <span class="pill">☀️ Today</span>
+        <span class="pill">✅ Tasks</span>
+        <span class="pill">📅 Calendar</span>
+        <span class="pill">🛒 Lists</span>
+        <span class="pill">📺 Big Screen</span>
+        <span class="pill">⚙️ Settings &amp; admin</span>
+      </div>
+      <p class="version-note">Written for every adult in the house — no technical knowledge needed. If something looks different, your admin may have renamed or switched a feature on or off.</p>
+    </header>
+
+    <!-- ================================================================ -->
+    <section class="card" id="start">
+      <p class="section-kicker">Start here</p>
+      <h2>The six places in Oppidum</h2>
+      <p class="lead">Everything you do day to day lives in one of four tabs, plus Big Screen on a TV or monitor, and Settings and the admin console for looking after your account and household.</p>
+      <div class="grid-3">
+        <div class="mini"><h4><span class="icon">☀️</span> Today</h4><p>Your morning dashboard: weather, today’s events, tasks due or overdue, a peek at the lists and the next week.</p></div>
+        <div class="mini"><h4><span class="icon">✅</span> Tasks</h4><p>A shared to-do board. Put the bins out, book the dentist, fix the printer — organised the way your house thinks.</p></div>
+        <div class="mini"><h4><span class="icon">📅</span> Calendar</h4><p>The family calendar, with private events kept private and shared events visible to the right people.</p></div>
+        <div class="mini"><h4><span class="icon">🛒</span> Lists</h4><p>Reusable checklists for shopping, packing and jobs. Any item can grow into a proper task.</p></div>
+        <div class="mini"><h4><span class="icon">📺</span> Big Screen</h4><p>An optional TV/monitor board with clock, weather, calendars, tasks, photos and headlines. Set up by an admin.</p></div>
+        <div class="mini"><h4><span class="icon">⚙️</span> Settings &amp; admin</h4><p>Settings is yours (avatar, colours, notifications, keys). The admin console is for whoever looks after the household setup.</p></div>
+      </div>
+
+      <h3>Your first five minutes</h3>
+      <ol class="steps">
+        <li><strong>Open Oppidum</strong> in your phone or computer browser. If it’s brand new, the first person sets up the household at <code>/setup</code> — household name, time zone, an optional weather town and their own admin login.</li>
+        <li><strong>Join the household.</strong> There’s no open sign-up. An admin sends you an invite code, link or QR code; you choose your name, email and password and that becomes your login on every device.</li>
+        <li><strong>Install it</strong> if you’d like an app icon: on iPhone/iPad use Safari’s <em>Share → Add to Home Screen</em>; on Android use Chrome’s menu → <em>Install app</em> / <em>Add to Home screen</em> (you need to use Chrome). On a computer, look for the install icon in the address bar.</li>
+        <li><strong>Make yourself at home.</strong> Tap your avatar (or <em>Settings</em>) to pick an emoji, colour, theme and optional personal weather location.</li>
+        <li><strong>Look around:</strong> add a task, put an event in the calendar, start a list — or ask an admin to add child profiles and pair a screen for Big Screen.</li>
+      </ol>
+
+      <h3>Getting around</h3>
+      <div class="grid-2">
+        <div class="mini">
+          <h4>The bar at the top</h4>
+          <p><strong>Search or create…</strong> (or <span class="kbd">⌘K</span> / <span class="kbd">Ctrl K</span>) finds tasks, events, lists and list items, and offers to create a task or event from what you type. Press <span class="kbd">Enter</span> on the row you want — nothing is created until you choose.</p>
+        </div>
+        <div class="mini">
+          <h4>The bell (Inbox)</h4>
+          <p>Reminders, assignments, comments and RSVP updates land here. A dot means unread. Click an item to jump to it, or <em>Mark all read</em>.</p>
+        </div>
+        <div class="mini">
+          <h4>Sidebar or bottom bar</h4>
+          <p>On a computer the tabs are down the left, with your name and <em>Admin console</em> at the bottom. On a phone the tabs sit along the bottom for your thumb.</p>
+        </div>
+        <div class="mini">
+          <h4>Sync badge</h4>
+          <p><em>Offline</em> means you can keep working — changes wait on your device. <em>3 waiting</em> and <em>Syncing</em> show the queue catching up when you’re back online.</p>
+        </div>
+      </div>
+
+      <div class="callout tip">
+        <strong>Little badges in the corner</strong>
+        Filters you switch on live in the address bar and show up as removable chips, so they never quietly follow you from Today to Tasks. <em>Clear all</em> always brings everything back.
+      </div>
+
+      <h3>Offline, sync and your own copy</h3>
+      <p>Oppidum keeps a copy of your household’s data on each device. If you’re on the train with no signal, you can still tick tasks, add list items, edit events and write comments. Changes are saved locally and sent when you reconnect; if two people edited the same thing, Oppidum tells you and shows the newer version so nothing is silently lost.</p>
+      <p>If a device ever gets stuck — showing old data or refusing to refresh — open <strong>Settings → Sync &amp; offline → Reset local data &amp; refresh</strong>. That clears only this device’s offline copy and asks the server for fresh data. Your account and everything on the server are untouched. Close any other Oppidum tabs first if it asks.</p>
+
+      <h3>Look and feel</h3>
+      <p>Under <strong>Settings → Appearance</strong>, choose <em>System</em> (follow whatever your device is doing), <em>Light</em> or <em>Dark</em>. Pick one of six colour themes — <strong>Sunny</strong> (butter &amp; lemon), <strong>Coast</strong> (sea mist &amp; aqua), <strong>Harbour</strong> (sky &amp; deep blue), <strong>Garden</strong> (sage &amp; leaf), <strong>Berry</strong> (blush &amp; berry) or <strong>Ember</strong> (peach &amp; tangerine). Each has its own light and dark version, and your colour choice follows your account to other devices.</p>
+
+      <h3>Who can see what</h3>
+      <div class="grid-3">
+        <div class="mini"><h4>Everyone</h4><p>Events, tasks and lists marked for everyone are visible to all adults in the household (children are profiles, not logins).</p></div>
+        <div class="mini"><h4>Private on purpose</h4><p>An event or task can be owned by one person and shared only with chosen people. If you can see it, you can edit it.</p></div>
+        <div class="mini"><h4>Admins</h4><p>Admins can see and manage everything, and can open the admin console to look after members, calendars, displays and backups.</p></div>
+      </div>
+      <p class="small muted">Household-wide extras such as sharing an event with someone outside the house are off by default and only an admin can switch them on.</p>
+    </section>
+
+    <!-- ================================================================ -->
+    <section class="card" id="today">
+      <p class="section-kicker">Tab one</p>
+      <h2>☀️ Today</h2>
+      <p class="lead">The page you land on when you open Oppidum. It answers “what does today look like?” in one glance, and works as a single scroll on a phone.</p>
+
+      <h3>The top of the page</h3>
+      <ul>
+        <li><strong>Greeting, date and weather</strong> — “Morning, Alex”, today’s date, and little summary badges: how many events today, how many tasks due, how many are overdue, plus a weather badge showing the current conditions and temperature. The weather uses your personal location if you set one in Settings, otherwise the household location from Admin → Household; if neither is set, it simply stays hidden.</li>
+        <li><strong>Show</strong> — a row of member chips. Pick a person to filter the whole page to them: today’s plan, tasks, lists and the week ahead. Pick <em>Everyone</em> (or clear the filter chip) to see it all again.</li>
+      </ul>
+
+      <h3>Today’s plan</h3>
+      <p>Today’s events in time order, colour-coded by calendar. Each card shows the time, title, location, owner avatar and tags. Click a card to open that event in the Calendar tab. If an event has notes, a <em>Show notes</em> button expands them in place. Use <strong>+ Event</strong> to jump straight to a new event in the calendar.</p>
+      <p>If there’s nothing on, you’ll see a friendly “Nothing in the calendar today” — enjoy the quiet, or add something.</p>
+
+      <h3>Due &amp; overdue</h3>
+      <p>Open tasks that are due today or already overdue, grouped by the person they’re assigned to (or <em>Anyone</em> if unassigned). Each row has a checkbox you can tick to mark it done right there, and shows priority, due time and labels. Click the task text to open its full details. <strong>All tasks</strong> takes you to the Tasks tab with the same person filtered if you had one selected.</p>
+
+      <h3>Lists</h3>
+      <p>A peek at your lists — up to four of them — showing how many items are left and the first few items. Tick items directly from here, or click the list name to open it in the Lists tab. <em>All lists</em> takes you to the full page.</p>
+
+      <h3>Coming up</h3>
+      <p>The next seven days of events in a simple list. All-day events show their date; timed events show the time and day. Click any card to open the event, or <em>Show notes</em> to peek at its description.</p>
+
+      <div class="callout note">
+        <strong>Why is a task or event missing?</strong>
+        You may have a “Show [person]” filter on (look for the filter chip under the member row), it may belong to a calendar you’ve hidden in the Calendar tab, or — for linked external calendars — it may be waiting in the admin <em>Import queue</em> because it doesn’t yet say who owns or can see it.
+      </div>
+    </section>
+
+    <!-- ================================================================ -->
+    <section class="card" id="tasks">
+      <p class="section-kicker">Tab two</p>
+      <h2>✅ Tasks</h2>
+      <p class="lead">A shared task board for the household — and a perfectly respectable little ticket queue if you like fixing things. Use it as lightly or as thoroughly as you like.</p>
+
+      <h3>Board, list, filters and grouping</h3>
+      <ul>
+        <li><strong>Board / List</strong> — Board shows columns you can scan at a glance; List stacks the same tasks in tidy groups. Your choice is remembered in the address bar so you can bookmark or share a view.</li>
+        <li><strong>Group</strong> — <em>Status</em> gives columns like To do, In progress, Blocked and Done. <em>Category / work stream</em> groups by things like Kitchen, DIY, Homelab, School or whatever your household uses.</li>
+        <li><strong>Member chips</strong> — tap one or more people (including child profiles) to narrow the board.</li>
+        <li><strong>Dropdown filters</strong> — <em>Any label</em>, <em>Any category</em>, <em>Any priority</em> and <em>Any status</em>. Anything you switch on appears as a removable chip under <em>Filters:</em>, with <em>Clear all</em> to reset.</li>
+        <li><strong>Add task</strong> — the <em>New task</em> button at the top, or the little <em>+ Add task</em> at the bottom of a column, which pre-fills that column’s status or category.</li>
+      </ul>
+      <p>The page header counts how many tasks are open and done; when filters are on, it also says how many match.</p>
+
+      <h3>Opening a task</h3>
+      <p>Click any task to open its detail sheet (a side drawer on a computer, a full-height sheet on a phone). Changes save as you go — use <strong>Save &amp; close</strong> when you’re finished. The fields are:</p>
+
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Field</th><th>What it does</th></tr></thead>
+          <tbody>
+            <tr><td>Title &amp; notes</td><td>The thing to do, plus a big free-text box for links, context, or “the printer is blinking orange again”.</td></tr>
+            <tr><td>Status</td><td>Which column the task sits in. A status marked <em>Done</em> ticks the task off; completing a repeating task creates the next one.</td></tr>
+            <tr><td>Priority</td><td>None, Low, Medium, High or Urgent. High and urgent show a warm badge so they stand out.</td></tr>
+            <tr><td>Category / work stream</td><td>One shared grouping like Kitchen, DIY or School. Use <em>+ New category</em> right there to add one without leaving the task.</td></tr>
+            <tr><td>Assigned to</td><td>Pick as many people or child profiles as you like. Avatars show on the task row; assigned people get a notification.</td></tr>
+            <tr><td>Due</td><td>A date and time, or tick <em>All day</em> for just a date. You can also add an optional <em>Starts</em> time. All-day tasks remind at 08:00 on their due date.</td></tr>
+            <tr><td>Labels</td><td>Colour-coded tags like urgent, weekend or school. Use <em>+ New label</em> to add one on the spot.</td></tr>
+            <tr><td>Repeat</td><td>Does not repeat, daily, weekly, monthly or yearly; set every N, pick weekdays for weekly, and optionally an end date. When you complete it, the next one appears.</td></tr>
+            <tr><td>Who can see it</td><td>Choose an owner (optional) and whether everyone can see it or only chosen people. The owner and admins always see it; chosen people can see and edit it.</td></tr>
+            <tr><td>External calendar</td><td>If an admin has linked an external calendar, tick <em>Show in external calendar</em> to export the task as a linked event. It needs a due date first. Title, notes, dates and visibility stay in step; unticking or deleting the task removes the Oppidum-created event.</td></tr>
+            <tr><td>Subtasks</td><td>Smaller steps inside a task (only after the task has been created). Tick them off, or click a subtask’s name to open it as its own task.</td></tr>
+            <tr><td>Comments</td><td>A little conversation on the task. <span class="kbd">⌘ Enter</span> / <span class="kbd">Ctrl Enter</span> posts; you can delete your own comments (admins can delete any).</td></tr>
+            <tr><td>Attachments</td><td>Add photos or files (20 MB max). Great for a picture of the boiler error or the receipt. Uploads need a connection.</td></tr>
+            <tr><td>Archive / Delete</td><td><em>Archive</em> hides a finished task from the active board and Today — you can unarchive it later. <em>Delete</em> removes it for good after a confirmation.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="callout tip">
+        <strong>Tick it off from anywhere</strong>
+        The round checkbox on a task row marks it done without opening the task. On Today and the board, overdue tasks carry a red badge, priority has a flag badge, and assigned people show as tiny avatars.
+      </div>
+
+      <h3>Notifications and reminders</h3>
+      <p>Assignments, comments, task reminders and owner changes land in your Inbox and, if you’ve turned on Web Push for that device, as a notification. Reminders use the household defaults (60 minutes before a timed task, 08:00 for all-day tasks) unless a task sets its own.</p>
+    </section>
+
+    <!-- ================================================================ -->
+    <section class="card" id="calendar">
+      <p class="section-kicker">Tab three</p>
+      <h2>📅 Calendar</h2>
+      <p class="lead">One family calendar, seen the way each person should see it. You can keep events entirely inside Oppidum, link an external calendar, or both.</p>
+
+      <h3>Finding your way around</h3>
+      <ul>
+        <li><strong>Views</strong> — <em>Agenda</em> (a two-week list, the default on phones), <em>Month</em> (the default on computers), <em>Week</em> and <em>Day</em>. Switch with the buttons above the calendar.</li>
+        <li><strong>Moving around</strong> — the arrows step back and forward by month, week, day or two weeks; <em>Today</em> jumps back. In Week and Day, the view scrolls to roughly the current hour, and a live line shows what time it is.</li>
+        <li><strong>Adding</strong> — <em>New event</em> at the top, or in Month/Week/Day simply tap an empty day or time slot and one starts there. In Week and Day you can drag an event to move it, and drag its bottom edge to make it longer. Month events can be dragged onto another day too. <em>+N more</em> opens a busy day in full.</li>
+      </ul>
+
+      <h3>The side panel (filters and calendars)</h3>
+      <ul>
+        <li><strong>Calendars</strong> — each calendar has a chip with its colour. Switch one off to hide it on this device; switch it back on to show it. The <em>Tasks</em> chip shows or hides dated, unfinished tasks overlaid on the calendar.</li>
+        <li><strong>Member</strong> — filter to events owned by or visible to chosen people.</li>
+        <li><strong>Tags</strong> — every tag used in your events appears here; pick one or more to narrow down.</li>
+        <li><strong>Future only</strong> — hides things that have already finished. Handy when looking ahead.</li>
+        <li><strong>Repeating only</strong> — in Agenda, lists every repeating series with when it started and when it next occurs — handy for checking when Aunt May’s birthday is quickly, or spring-cleaning the recurring stuff.</li>
+      </ul>
+      <p>Active filters show as chips in the side panel (and the URL), with <em>Clear all</em>.</p>
+
+      <h3>Inside an event</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Field</th><th>What it means</th></tr></thead>
+          <tbody>
+            <tr><td>Title</td><td>What’s happening — “Swimming club”, “Dentist — Sam”, “Friday pizza”.</td></tr>
+            <tr><td>Calendar</td><td>Which calendar it belongs to. When creating, you can pick a native Oppidum calendar or a linked external one (the event is then written to that external calendar).</td></tr>
+            <tr><td>Starts / Ends / All day</td><td>Date and time, or tick <em>All day</em> for a whole-day or multi-day event. The end date is inclusive for all-day events.</td></tr>
+            <tr><td>Location</td><td>Optional place — shows on the Today card and calendar pills.</td></tr>
+            <tr><td>Notes</td><td>Anything the family should know. For linked external calendars, Oppidum keeps its privacy block at the end of these notes automatically.</td></tr>
+            <tr><td>Repeat</td><td>Daily, weekly, monthly or yearly; every N; weekdays for weekly; optional end date. Changing or deleting applies to the whole series, and visibility/tags are shared by the series too.</td></tr>
+            <tr><td>Reminder</td><td>How long before to nudge you. The default comes from Admin → Household (30 minutes out of the box); you can change it per event or choose no reminder. Reminders always appear in the Inbox and can also arrive as Web Push.</td></tr>
+            <tr><td>Who can see it</td><td>Owner (optional) and <em>Everyone</em> or <em>Chosen people</em>. Anyone who can see an event can edit it; admins see everything. Events with no owner or visibility are kept out of Oppidum — admins can bring them in from the Import queue.</td></tr>
+            <tr><td>Tags</td><td>Comma-separated words like <code>school, medical</code>. They only power filtering; they don’t change who can see the event.</td></tr>
+            <tr><td>Who’s coming?</td><td>Members can RSVP <em>Going</em>, <em>Maybe</em> or <em>Can’t make it</em>; the replies list shows who said what. Guests can reply through a share link if sharing is turned on.</td></tr>
+            <tr><td>Invite people outside the household</td><td>Only appears when an admin has turned on external sharing in Admin → Sharing. Pick how long the link lasts (7 days, 30 days, 90 days or never expires), create it, and copy it straight away — it’s shown once. The link lets someone view that one event, download an <code>.ics</code> for their calendar and RSVP with just their name. You can see how many replies it has and revoke it any time. If sharing is switched off for the household, all links stop working.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>How the shared/privacy trick works</h3>
+      <p>If you link an existing shared calendar (Radicale, Nextcloud, Fastmail, iCloud, Google or Microsoft), Oppidum looks for a small note at the bottom of each event’s description that says who owns it and who can see it. Only events that say this show up. That keeps a shared family calendar safe to join without exposing everything to everyone — and means your existing calendar apps keep working.</p>
+
+      <details class="fold">
+        <summary>For the curious: what that note looks like</summary>
+        <p>At the very end of an event’s notes, after a <code>---</code> line, Oppidum adds a friendly banner followed by the lines it understands and a link back to the event:</p>
+        <pre><code>Bring the packed lunch.
+
+---
+🏛️ Added by Oppidum at https://oppidum.example.com
+Please don't edit or remove these lines — change owner, visibility or tags in Oppidum.
+owner: sam
+visible: alex, jordan
+tags: school, trip
+Open in Oppidum: https://oppidum.example.com/calendar?event=01example</code></pre>
+        <p class="small">The 🏛️ banner and the “Please don’t edit…” reminder are just for humans reading the calendar elsewhere — Oppidum itself reads the <code>owner</code>, <code>visible</code> and <code>tags</code> lines, and the “Open in Oppidum” link opens the event back in the app. You never have to type any of it when editing an event in Oppidum. Admins can bring in legacy events (or hide them for good) under <strong>Admin → Import queue</strong>; events without a block stay hidden until then, and Oppidum writes the block back when you set visibility in the event editor.</p>
+      </details>
+
+      <h3>Putting the calendar on your phone’s own calendar app</h3>
+      <p>An admin can create a secret, read-only web address (an <em>ICS feed</em>) under <strong>Admin → Calendars → ICS feeds for calendars</strong>. Pick a calendar — or <em>All calendars</em> for everything — and the member whose view it should show, then copy the URL into Apple Calendar, Google Calendar or Outlook as a subscribed calendar. It updates automatically but is read-only: add and edit events in Oppidum. Treat the URL like a password, and revoke it if it ever leaks.</p>
+
+      <div class="callout note">
+        <strong>Two-way linked calendars</strong>
+        Changes to a linked calendar save in Oppidum straight away and are written to the external calendar when online. If the same event changed elsewhere, the external calendar’s version wins and reloads here. Recurring events changed in another app show through their series; visibility and tags are set for the whole series. Google and Microsoft need a one-time free app setup by your admin — your admin will find the steps in Admin → Calendars.
+      </div>
+    </section>
+
+    <!-- ================================================================ -->
+    <section class="card" id="lists">
+      <p class="section-kicker">Tab four</p>
+      <h2>🛒 Lists</h2>
+      <p class="lead">Shared checklists for the whole household — shopping, packing, weekend jobs, Christmas dinner, the lot.</p>
+
+      <h3>Lists and items</h3>
+      <div class="grid-2">
+        <div class="mini">
+          <h4>Making and editing lists</h4>
+          <p>Use <strong>New list</strong> to give it a name, an icon and a colour. Hover or tap the pencil beside the list title to rename, recolour or delete it. The list tabs down the side show how many items are still left.</p>
+        </div>
+        <div class="mini">
+          <h4>Adding and ticking items</h4>
+          <p>Type in <em>Add to [list]…</em> and press Enter. Tick the round checkbox to check something off; <em>Clear checked (N)</em> removes the ticked ones, and <em>Reset list</em> unticks them for next time.</p>
+        </div>
+        <div class="mini">
+          <h4>Quantities, notes and categories</h4>
+          <p>Click an item’s text to open its details: edit the wording, set a <em>Qty</em> like “2” or “500g”, add a <em>Note</em> like “the purple one”, or choose a category. If any item has a category, the list groups itself neatly under headings.</p>
+        </div>
+        <div class="mini">
+          <h4>Promote to a task</h4>
+          <p>The ↗ button beside an item turns “buy batteries” into a proper task with the same wording, quantity, note and category in its notes, then removes it from the list. It lands in To do, unassigned.</p>
+        </div>
+      </div>
+      <p>Items you’ve ticked stay visible at the bottom — most recently ticked first — so you can see what’s already in the basket before clearing the list. Categories are shared with Tasks — make a new one with <em>+ New category</em> right under the add box, or manage them in the admin console.</p>
+    </section>
+
+    <!-- ================================================================ -->
+    <section class="card" id="bigscreen">
+      <p class="section-kicker">On the telly</p>
+      <h2>📺 Big Screen</h2>
+      <p class="lead">A built-in dashboard for a TV or monitor, spare tablet, kiosk browser or Raspberry Pi. It shows a read-only view of your household and updates within half a minute of saving a change.</p>
+
+      <h3>Pairing a screen for the first time</h3>
+      <ol class="steps">
+        <li>On the TV/monitor or tablet, open <code>https://your-oppidum-address/display</code>. It shows a short pairing code.</li>
+        <li>In Oppidum, go to <strong>Admin → Displays</strong>. The code appears under <strong>Waiting for approval</strong>.</li>
+        <li>Give the display a name (for example “Hallway TV”) and choose what it can see: <em>Household view</em> (only things shared with everyone) or <em>View as …</em> (one member’s view, always as a regular member, never admin).</li>
+        <li>Select <strong>Approve display</strong>. The screen switches to the board by itself.</li>
+      </ol>
+
+      <h3>Displays, screens and slug links</h3>
+      <p>A <strong>display</strong> is a named set of boards with its own name, unique slug, orientation and view. Each physical <strong>screen</strong> showing it has its own read-only token, so several TVs or tablets can show the same boards without sharing a login.</p>
+      <div class="callout note">
+        <strong>Display links always start with /display/</strong>
+        A display is only ever reachable at <code>/display/&lt;slug&gt;</code> — for example <code>/display/kitchen</code>. There is no short <code>/kitchen</code> address, so typing a name on its own won’t open or disturb the TV.
+      </div>
+      <div class="grid-2">
+        <div class="mini">
+          <h4>Adding another screen</h4>
+          <p>Open the display’s full link on the new screen, like <code>/display/kitchen</code>. It waits for approval; approve the request under Waiting for approval and it joins that display.</p>
+        </div>
+        <div class="mini">
+          <h4>Renaming or changing a slug</h4>
+          <p>Use <strong>Rename</strong> on the display. Already-paired screens stay connected — just update any bookmarks to the new link. Slugs can use lowercase letters, numbers and hyphens.</p>
+        </div>
+        <div class="mini">
+          <h4>Moving or revoking screens</h4>
+          <p>Under a display’s <em>Screens showing…</em> list, use <strong>Move</strong> to send a screen to another display, <strong>Revoke screen</strong> for just that one, or <strong>Manage → Revoke all screens</strong> to disconnect them all. A revoked screen goes back to the pairing code page.</p>
+        </div>
+        <div class="mini">
+          <h4>Opening a display for a look</h4>
+          <p><strong>Open</strong> opens the slug link in a new browser tab. It still needs approval to become a paired screen.</p>
+        </div>
+      </div>
+
+      <h3>Building a board</h3>
+      <p>Select <strong>Edit board</strong> on a display. The editor puts widgets on the left, the grid in the middle and the selected widget’s settings on the right.</p>
+      <ul>
+        <li><strong>Start from a preset</strong> if you like: Family board, Month at a glance, Kitchen day, Weekend or Minimal — or build from scratch.</li>
+        <li><strong>Add widgets</strong> and drag them onto the grid. Resize from the bottom-right corner, or select a widget and use the arrow keys (Shift+arrow resizes). Widgets snap to cells and can’t overlap; empty cells are fine.</li>
+        <li><strong>Live preview</strong> in the editor header renders your unsaved draft with real household data at true 1080p TV proportions, scaled to fit — so portrait text and layouts look like the real screen. Only <strong>Save board</strong> (or <strong>Save boards</strong>) publishes it to the TV.</li>
+      </ul>
+
+      <h3>What you can put on a board</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Widget</th><th>Shows</th><th>Settings</th></tr></thead>
+          <tbody>
+            <tr><td>Clock</td><td>Big time and date</td><td>Date and time</td></tr>
+            <tr><td>Up next</td><td>Upcoming events grouped by day</td><td>Days ahead, max events, show locations, calendar filter</td></tr>
+            <tr><td>Month calendar</td><td>The month grid with today highlighted</td><td>Start on Monday, event titles or coloured dots, calendar filter</td></tr>
+            <tr><td>Tasks</td><td>Open tasks with due dates, status, category and people</td><td>Which tasks (open / today / overdue / all), max tasks, show meta, assignee filter</td></tr>
+            <tr><td>List</td><td>Unchecked items from your lists</td><td>Max lists, max items per list, list filter</td></tr>
+            <tr><td>Weather</td><td>Current conditions and place</td><td>Uses the household weather location, or the viewed member’s own location</td></tr>
+            <tr><td>Photos</td><td>Slideshow from an album in your self-hosted <a href="https://immich.app/" target="_blank" rel="noreferrer">Immich</a> library</td><td>Source, album, change interval, cover or contain fit, shuffle</td></tr>
+            <tr><td>RSS feed</td><td>Latest headlines from a public RSS or Atom feed</td><td>Feed URL, optional title override, items shown (1–20), refresh interval (5–120 min), summaries, dates</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>To use <strong>Photos</strong>, an admin first connects a <a href="https://immich.app/" target="_blank" rel="noreferrer">self-hosted Immich</a> server under <strong>Admin → Displays → External Providers → Immich</strong> (server URL and an Immich API key with album and asset viewing permissions). Immich is a separate, self-hosted photo library you run yourself — the key stays on the Oppidum server and photos are fetched through Oppidum.</p>
+      <p>For <strong>RSS feed</strong>, paste a public feed address such as <code>https://feeds.bbci.co.uk/news/rss.xml</code>; feeds needing a login aren’t supported, and the server caches the headlines so the display never contacts the feed directly.</p>
+
+      <h3>Orientation, rotation, text size and colours</h3>
+      <ul>
+        <li><strong>Screen orientation</strong> — chosen per display, shared by all its boards: <em>Landscape</em> (12 × 8 grid, normal TV) or <em>Portrait</em> (8 × 12 grid, vertical screen). Switching rearranges and, if needed, slightly resizes widgets on each board so they fit; nothing is written until you save. The grid and live preview change shape to match.</li>
+        <li><strong>Multiple boards and rotation</strong> — a display can hold up to 12 boards. Use <em>New board</em> (it starts as a copy of the current one), name each one, and delete the ones you don’t need (a display always keeps at least one). Turn on <em>Rotate boards on this display</em>, choose a switch interval and tick the boards that take part. They cycle in the <em>Boards</em> list order, aligned to the clock so several screens switch together.</li>
+        <li><strong>Text size</strong> — each board has a Text size control (60%–140%, default 100%) with handy presets at 80, 90, 100, 110, 125 and 140%. The base display type is already sized for viewing across the room; this scales it up or down without changing the layout. Under Board settings, **Scroll long text** (on by default) controls the sideways scroller: if a title or list item is too long to fit, it scrolls to reveal the full text, then resets to the start and repeats after a short pause. All scrolling entries on a board start together, move at the same speed, hold their full text and reset together. Turn it off to keep long text still and clipped.</li>
+        <li><strong>Themes and day/night</strong> — each board has a day palette and an optional night palette. Pick a built-in preset (Sunny, Coast, Harbour, Garden, Berry, Ember or Night) and tweak any colour. Turn on <em>Automatic day/night colours</em> to switch around sunrise and sunset for the household weather location, and choose how many minutes before sunset to go dark and after sunrise to go back.</li>
+        <li><strong>Header bar</strong> — <em>Show the household header bar</em> adds the household name and status bar above the grid; turn it off for an edge-to-edge picture.</li>
+        <li><strong>Copy and import</strong> — <em>Copy config</em> copies a board as JSON (useful for a backup or sharing with another display). <em>Import JSON</em> adds pasted config as a new board without touching existing ones; invalid colours, unknown widgets or overlapping layouts are rejected with a clear error.</li>
+      </ul>
+
+      <div class="callout note">
+        <strong>What a display can and can’t see</strong>
+        A display gets its own read-only token, shows only what its chosen view allows, never receives event notes, and cannot edit anything, open admin data or touch sign-in tokens. Revoking it in Admin → Displays stops it immediately. A TV browser, tablet, kiosk device or Raspberry Pi works well.
+      </div>
+    </section>
+
+    <!-- ================================================================ -->
+    <section class="card" id="settings">
+      <p class="section-kicker">Just for you</p>
+      <h2>⚙️ Your settings</h2>
+      <p class="lead">Open Settings from your avatar at the top or bottom of the screen. Everything here is about you and this device.</p>
+
+      <div class="grid-2">
+        <div class="mini">
+          <h4>Your card</h4>
+          <p>Shows your name, whether you’re an <em>Admin</em> or <em>Member</em>, the household name, your login email and the device you’re on. Your name and calendar slug are managed by an admin.</p>
+        </div>
+        <div class="mini">
+          <h4>Avatar &amp; emoji</h4>
+          <p>Choose one emoji or character (pick a suggestion or type your own) and a colour. This is how you appear on tasks, events, lists and around the household. Save with <em>Save avatar</em>.</p>
+        </div>
+        <div class="mini">
+          <h4>Your location (optional)</h4>
+          <p>Used only for the little weather line on Today and your view of the Weather display widget. Type a town or city and select <em>Find &amp; save</em>. Leave it blank to use the household location; <em>Remove</em> clears it. Weather comes from Open-Meteo and the server refreshes it at most every 15 minutes.</p>
+        </div>
+        <div class="mini">
+          <h4>Appearance</h4>
+          <p><em>System</em>, <em>Light</em> or <em>Dark</em> for this device, plus your colour theme (Sunny, Coast, Harbour, Garden, Berry or Ember), which follows your account.</p>
+        </div>
+        <div class="mini">
+          <h4>Notifications on this device</h4>
+          <p>Turn on Web Push to get reminders, assignments, comments and RSVP updates even when Oppidum isn’t open. On iPhone/iPad, add Oppidum to your Home Screen first, open it from there, then turn this on. <em>Turn off notifications here</em> stops them on this device.</p>
+        </div>
+        <div class="mini">
+          <h4>Sync &amp; offline</h4>
+          <p>Shows whether you’re online, how many changes are waiting, when it last refreshed, whether live updates are connected, and the server version. <em>Reset local data &amp; refresh</em> replaces this device’s offline copy (see the note under Start here); unsynced changes on this device are discarded.</p>
+        </div>
+        <div class="mini">
+          <h4>Sign-in &amp; password</h4>
+          <p>Change your password with your current one; new passwords need at least 10 characters. Changing your password keeps your API keys working. Forgotten password? An admin can set a new one for you in Admin → Members.</p>
+        </div>
+        <div class="mini">
+          <h4>API keys</h4>
+          <p>For scripts, Home Assistant and custom boards. Give the key a name (for example “Home Assistant”), choose <em>User data</em> or — if you’re an admin — <em>Admin — all data</em>, and select <em>Create API key</em>. Copy the key straight away: it’s shown once and stored hashed. Keys keep working until you revoke them, even if you change your password. Revoke any you no longer use here.</p>
+        </div>
+        <div class="mini">
+          <h4>Passkeys &amp; two-factor</h4>
+          <p><strong>Passkeys</strong> let you sign in with Face ID, Touch ID, Windows Hello or a security key; give each one a name like “iPhone” and remove old ones any time. <strong>Authenticator app (2FA)</strong> asks for a 6-digit code after your password (passkey sign-ins don’t need the code). Scan the QR code or type the setup key, confirm a code, then save the eight one-time recovery codes somewhere safe — they’re shown once. Turn 2FA off with your password if needed.</p>
+        </div>
+        <div class="mini">
+          <h4>This device</h4>
+          <p>Sign out here to end this device’s session on the server and clear Oppidum’s local data from this browser. If a phone is lost, an admin can revoke its session under Members → Devices &amp; keys instead.</p>
+        </div>
+      </div>
+
+      <div class="callout note">
+        <strong>Using an API key</strong>
+        Send it as <code>Authorization: Bearer opp_…</code> or <code>X-API-Key: opp_…</code> to the same <code>/api/…</code> endpoints the app uses. A user key acts as you with your normal visibility; an admin key can see everything and use the admin API. Read the <a href="https://oppidum.uk/api/" target="_blank" rel="noreferrer">Oppidum API reference</a> for every endpoint, what it expects, and example success and error replies (read-only — there’s no “Try it out” there). On your own instance an admin can also turn on the interactive Swagger docs in <strong>Admin → API &amp; docs</strong> once an active key exists.
+      </div>
+    </section>
+
+    <!-- ================================================================ -->
+    <section class="card" id="admin">
+      <p class="section-kicker">For the household admin</p>
+      <h2>🧰 The admin console</h2>
+      <p class="lead">Open the <strong>Admin console</strong> link at the bottom of the sidebar (or visit <code>/admin</code>). It needs an admin account; if you have 2FA on, it asks for your code as well. The console has its own sign-in, separate from the everyday app.</p>
+
+      <h3>Overview</h3>
+      <p>A quick health check: counts of members, children, devices, open tasks, lists, calendars, events waiting to be imported and hidden events. If events are waiting for a visibility block, a banner offers <em>Review import queue</em>. You also see linked calendars with their last sync status and a <em>Sync now</em> button, a household summary, and handy shortcuts to add members, create an invite, connect a calendar or import events.</p>
+
+      <h3>Import queue</h3>
+      <p>Used with shared external calendars. Oppidum only shows events whose notes contain an owner or visible line. Anything else waits here, neatly out of the way.</p>
+      <ul>
+        <li>Each row shows the event, its date, its calendar and a <em>Show description</em> toggle so you can recognise it.</li>
+        <li><strong>Bring in…</strong> lets you choose an optional owner, whether <em>Everyone</em> or <em>Only chosen people</em> can see it (pick adults; the owner always sees it and admins see everything), and optional tags. Oppidum writes the visibility block back to the calendar and the event appears as normal.</li>
+        <li><strong>Hide</strong> remembers that one event on the server so you aren’t asked about it again. <strong>Hide remaining</strong> hides the whole list after a second confirming click. If a hidden event later gains a visibility block in your calendar app, it still appears normally.</li>
+        <li>You can also skip this queue altogether if you’re comfortable editing the event in your calendar app. At the very end of its notes, add a line containing only <code>---</code>, then on separate lines write <code>owner: alex</code> and/or <code>visible: all</code> (or the names of the people who should see it). Oppidum reads that note on its next scan and the event appears as normal — see <a href="#calendar">For the curious</a> for a full example.</li>
+      </ul>
+
+      <h3>Members</h3>
+      <div class="grid-2">
+        <div class="mini">
+          <h4>Adding someone</h4>
+          <p>Choose <em>Adult</em> (with a login email, password and role — Member or Admin) or <em>Child profile</em> (no login, just a name, emoji and colour). Children can be assigned tasks and events and filtered by across the app; adults tick off their tasks.</p>
+        </div>
+        <div class="mini">
+          <h4>Managing people</h4>
+          <p>For each member: <em>Devices &amp; keys</em> shows signed-in devices (revoke a lost one) and API keys (revoke any). <em>Edit</em> changes name, calendar slug, type, role, emoji, colour, email or password; reset 2FA &amp; passkeys if someone loses their phone; <em>Deactivate</em> pauses an account (keeping its history) and <em>Remove</em> deletes it. Oppidum always keeps at least one active admin.</p>
+        </div>
+        <div class="mini">
+          <h4>Invites</h4>
+          <p>Create an invite with an optional label (for example “For Sam”), how many accounts it can create, and how many days it lasts. Copy the link or show its QR code for a phone camera; the invite list shows who registered and lets you revoke an unused one. Send the link or code to the person — they choose their own name, email and password. Invites are the only way to register.</p>
+        </div>
+      </div>
+
+      <h3>Displays</h3>
+      <p>Everything for Big Screen: waiting pairing requests, displays and screens, rename/slug, board editor, move and revoke screens, and <strong>External Providers → Immich</strong> for connecting a <a href="https://immich.app/" target="_blank" rel="noreferrer">self-hosted Immich</a> photo library. The pairing, board-building and widget details are covered in the <a href="#bigscreen">Big Screen</a> section above.</p>
+
+      <h3>Calendars</h3>
+      <h4>Native calendars</h4>
+      <p>Calendars stored inside Oppidum: add one with a name, colour and optionally make it the default for new events. Existing events stay where they are. Delete a native calendar (and its events) with a confirming click.</p>
+      <h4>Linked external calendars</h4>
+      <p>Two-way sync with CalDAV collections (Radicale, Nextcloud, Fastmail, iCloud), Google Calendar and Microsoft 365. Connected accounts show their calendars, sync status and next sync. From here you can:</p>
+      <ul>
+        <li><strong>Sync account</strong> / <strong>Sync now</strong> to refresh straight away.</li>
+        <li><strong>Make primary &amp; merge native</strong> — move existing native events into that linked calendar (with their visibility block written in) and archive any native calendars left empty.</li>
+        <li><strong>Move to native &amp; disconnect…</strong> — move visible linked events into a native calendar, keeping owners, privacy, tags, reminders, RSVPs and share links, then stop syncing that linked calendar. The originals in the external calendar are left untouched.</li>
+        <li><strong>Remove</strong> a calendar or <strong>Disconnect account</strong> to hide its events from Oppidum without touching the external copy.</li>
+      </ul>
+      <h4>Connect an external calendar</h4>
+      <div class="grid-2">
+        <div class="mini">
+          <h4>Radicale / CalDAV</h4>
+          <p>Enter a connection name, the name you want it to have in Oppidum, the calendar collection URL (ending in <code>/</code>, not the server home page), username and password or app password. Pick a colour. Tick <em>Make this the main calendar and merge native events</em> if you want new events to default there and existing native events moved in. Credentials are stored encrypted on the server.</p>
+        </div>
+        <div class="mini">
+          <h4>Google / Microsoft</h4>
+          <p>Optional connectors that need your own free app registration with the provider — there’s no shared Oppidum app to sign in with. Choose the provider, copy the Redirect URI into your provider app, paste the Client ID and Secret (plus Tenant for Microsoft), save, then <em>Connect</em> and tick which of your remote calendars to link.</p>
+        </div>
+      </div>
+      <h4>ICS feeds for calendars</h4>
+      <p>Create secret read-only subscription URLs for Apple Calendar, Google or Outlook. Choose a calendar (native, or <em>All calendars</em> for native plus linked) and the member whose view it should show — picking a non-admin gives the strictest shared-only feed. Copy the URL; revoke feeds you no longer need. Anyone with the URL can read that view, so treat it like a password.</p>
+
+      <h3>Statuses &amp; labels</h3>
+      <div class="grid-2">
+        <div class="mini">
+          <h4>Task statuses</h4>
+          <p>Each status has a name, colour and a behaviour: <em>Open</em>, <em>In progress</em>, <em>Blocked</em> or <em>Done</em>. Done statuses tick tasks off and complete repeating tasks; the others become board columns. Add your own (like “Waiting”), and delete unused ones — tasks in a deleted status move safely to another.</p>
+        </div>
+        <div class="mini">
+          <h4>Task labels</h4>
+          <p>Colour-coded tags shared across the household. Add, rename, recolour, delete, or <em>Merge</em> one into another to tidy duplicates (tasks get the target label and the old one disappears). Labels added by regular members show a <em>Member-added</em> badge so admins can review them.</p>
+        </div>
+      </div>
+
+      <h3>Categories</h3>
+      <p>Shared work streams for both tasks and list items — Kitchen, DIY, Homelab, School, Christmas presents. Add or edit a name, icon and colour; <em>Merge</em> two to tidy duplicates (tasks and list items both move across); delete one and its items simply become uncategorised. Members can also create categories on the fly from a task or list.</p>
+
+      <h3>Sharing</h3>
+      <p>A single switch: <strong>Allow event share links and guest RSVP</strong>. It is <strong>off by default</strong>. When on, anyone who can see an event can create a long, unguessable link for that one event. A guest can view its title, time, location and notes (never the privacy block), download an <code>.ics</code> file and RSVP with a name. Guests only ever see their own reply; the household sees all replies on the event. Links default to 30 days and can be revoked from the event. Turning the switch off immediately deactivates every existing link. It never exposes tasks, lists or other events.</p>
+
+      <h3>API &amp; docs</h3>
+      <p>The place to publish interactive Swagger API documentation for developers. API keys themselves are made in <strong>Settings → API keys</strong> by each adult (admins can create admin-scoped keys). For a public, read-only reference you can point developers at <a href="https://oppidum.uk/api/" target="_blank" rel="noreferrer">oppidum.uk/api</a>, which shows what each endpoint expects and example success and error replies without any “Try it out” buttons.</p>
+      <ul>
+        <li><strong>Enable Swagger API docs</strong> is a switch that only becomes available once at least one active API key exists. Turn it on to publish the reference at <code>/api/docs</code> (with the raw OpenAPI JSON at <code>/api/docs/json</code>).</li>
+        <li>While it’s on, anyone who can reach Oppidum can read the endpoint descriptions and use the page’s <em>Authorize</em> button with an API key to try requests. Every real data call still needs a valid key.</li>
+        <li>If the last active API key is revoked, the docs turn off automatically. The switch also stays off if you later create a fresh key — turn it back on when you’re ready. Turning it off hides the docs immediately; existing scripts keep working.</li>
+        <li>Use <em>Open API docs</em> or <em>Copy link</em> to share the address with your API developer, and <em>OpenAPI JSON</em> for code generators.</li>
+      </ul>
+
+      <h3>Household &amp; backups</h3>
+      <div class="grid-2">
+        <div class="mini">
+          <h4>Household details</h4>
+          <p>Change the household name, time zone (used for calendars, reminders and all-day events), and default reminders in minutes for events (30) and tasks (60). All-day tasks remind at 08:00 on the due date.</p>
+        </div>
+        <div class="mini">
+          <h4>Household weather location</h4>
+          <p>Type a town or city and confirm. Used for the Today weather line and for Big Screen sunrise/sunset day/night colours. Members can override it with their own location in Settings; clear it to switch household weather off.</p>
+        </div>
+        <div class="mini">
+          <h4>Change admin password</h4>
+          <p>Change your own admin login password here. You’ll need your current one and a new one of at least 10 characters.</p>
+        </div>
+        <div class="mini">
+          <h4>Backups</h4>
+          <p>Oppidum snapshots the database automatically once a day after 02:00 household time and keeps the 14 newest. <em>Back up now</em> creates one immediately, and <em>Download</em> saves any copy to your computer. Uploaded photos and files live separately in the host’s <code>uploads</code> folder — include that folder in your server backups too.</p>
+        </div>
+      </div>
+
+      <h3>First-run setup at a glance</h3>
+      <p>When Oppidum is brand new, visiting it sends you to <code>/setup</code>. Fill in the household name, time zone, optional weather town, your name, admin email and a password of at least 10 characters. That creates the household, your admin account, a starter Family calendar and a Shopping list. You can change any of it later in the admin console.</p>
+    </section>
+
+    <!-- ================================================================ -->
+    <section class="card" id="help">
+      <p class="section-kicker">Quick answers</p>
+      <h2>When something isn’t quite right</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>What you’re seeing</th><th>Try this</th></tr></thead>
+          <tbody>
+            <tr><td>I forgot my password</td><td>Ask an admin to set a new one in <strong>Admin → Members → Edit</strong>. You can change it again yourself in Settings afterwards.</td></tr>
+            <tr><td>My calendar events aren’t showing</td><td>Check the calendar chip is switched on in the Calendar side panel, and clear any Member/Tag/Future filters. For linked external calendars, the event may be waiting in <strong>Admin → Import queue</strong> because it has no owner or visibility yet.</td></tr>
+            <tr><td>No weather on Today</td><td>Set a household location in <strong>Admin → Household</strong> or your own in <strong>Settings → Your location</strong>. Weather needs the server to reach the internet.</td></tr>
+            <tr><td>Notifications aren’t arriving</td><td>Turn them on for this device in Settings. On iPhone/iPad you must add Oppidum to the Home Screen first and open it from there; Web Push needs the HTTPS address. Check the bell icon too — reminders always land in the Inbox even without push.</td></tr>
+            <tr><td>Data looks old or stuck</td><td>Look at the sync badge: <em>Offline</em> or <em>waiting</em> means changes will sync when connected. If it’s still wrong, use <strong>Settings → Sync &amp; offline → Reset local data &amp; refresh</strong> (close other Oppidum tabs first).</td></tr>
+            <tr><td>I lost my phone</td><td>An admin signs in to the admin console, opens <strong>Members</strong>, expands your <em>Devices &amp; keys</em> and revokes that device. You can also revoke old sessions when you sign in again; change your password if you’re worried.</td></tr>
+            <tr><td>The Big Screen shows a pairing code</td><td>It has been revoked or never approved. Approve the code under <strong>Admin → Displays</strong>, or open the display’s <code>/display/…</code> link on the screen and approve the new request.</td></tr>
+            <tr><td>A task or event is missing</td><td>You may have a member filter on, or the item may be private to someone else. If it’s an event in a shared external calendar and shows in other apps but not Oppidum, check the <strong>Import queue</strong>.</td></tr>
+            <tr><td>I need to move Oppidum to a new server</td><td>Back up the database in <strong>Admin → Household &amp; backups</strong>, and copy the server’s <code>uploads</code> folder too. Your admin will know where the data lives.</td></tr>
+            <tr><td>Someone outside the house needs an invite</td><td>That’s an event share link, not a household login. An admin turns on <strong>Admin → Sharing</strong>, then the event’s <em>Create invite link</em> button appears in the Calendar.</td></tr>
+            <tr><td>I want to script or integrate something</td><td>Create an API key in <strong>Settings → API keys</strong> and read the <a href="https://oppidum.uk/api/" target="_blank" rel="noreferrer">API reference</a> for endpoints, expected requests and example replies. Admins can also turn on the live Swagger reference in <strong>Admin → API &amp; docs</strong>.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="callout tip">
+        <strong>A good habit</strong>
+        Once in a while, open <strong>Admin → Household &amp; backups</strong> and download a fresh backup. Oppidum keeps the last 14 daily snapshots, but a copy somewhere else is the best insurance against a dead disk or a fried Raspberry Pi.
+      </div>
+    </section>
+
+    <p class="disclaimer">Oppidum is an independent, self-hosted project. Source code, issues and releases are on GitHub at <a href="https://github.com/nickwebcouk/oppidum" target="_blank" rel="noreferrer">github.com/nickwebcouk/oppidum</a>. It is not affiliated with, endorsed by or sponsored by Immich, Google, Microsoft, Apple, Fastmail, Nextcloud, Radicale, BBC, Open-Meteo or any other third-party product or service mentioned in this manual. All product names, logos and trademarks belong to their respective owners.</p>
+
+    <footer>
+      <span>Oppidum — a manual for the household.</span>
+      <span>Plain-language guide · works on phone, tablet and computer · no telemetry, no fuss.</span>
+    </footer>
+  </main>
+</div>
+</body>
+</html>

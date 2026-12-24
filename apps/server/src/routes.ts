@@ -123,6 +123,7 @@ import {
   buildDisplaySnapshotWithWeather,
   denyDisplayPairing,
   displayOrientationForRow,
+  getDemoDisplaySession,
   getDisplayBoardLibrary,
   listDisplayPairings,
   listDisplayTokens,
@@ -140,8 +141,12 @@ import {
 } from './displayService.ts';
 import { DISPLAY_SHELL_HTML, DISPLAY_SHELL_JS } from './displayShell.ts';
 import {
+  DEMO_PHOTO_ALBUM_ID,
+  DEMO_PHOTO_SOURCE_ID,
   createPhotoSource,
   deletePhotoSource,
+  demoPhotoAlbums,
+  demoPhotoSource,
   displayAllowsPhotoAlbum,
   listPhotoAlbums,
   listPhotoSources,
@@ -159,6 +164,7 @@ import {
   type OAuthConnectionRow,
 } from './calendarOAuth.ts';
 import { connectionProvider, isOAuthConnection, providerDisplayName } from './calendarProviders.ts';
+import { activeApiKeyCount, apiDocsStatus, disableApiDocsIfNoKeys, isApiDocsEnabled, registerApiDocs, setApiDocsEnabled } from './apiDocs.ts';
 
 const emailSchema = z.string().trim().toLowerCase().email();
 const passwordSchema = z.string().min(10).max(200);
@@ -210,6 +216,7 @@ function revokeAccess(memberId: string, keep: { deviceId?: string; sessionId?: s
     qRun('UPDATE api_keys SET revoked_at = ? WHERE member_id = ? AND revoked_at IS NULL', ts, memberId);
   }
   qRun('DELETE FROM mfa_challenges WHERE member_id = ?', memberId);
+  disableApiDocsIfNoKeys();
 }
 
 function currentAdminSessionId(req: FastifyRequest): string | null {
@@ -375,17 +382,55 @@ function createLoginSession(memberId: string, deviceName?: string | null, platfo
 
 const P = (req: FastifyRequest): Record<string, string> => ((req.params || {}) as Record<string, string>);
 
+// Demo mode lets visitors rearrange the pre-paired `demo` display, but nothing
+// else in the admin console. RSS widgets (server-side fetches) and external
+// photo sources are refused here as well as in the UI.
+function assertDemoBoardAllowed(board: unknown): void {
+  if (!DEMO_MODE || !board || typeof board !== 'object') return;
+  const widgets = (board as Record<string, any>).widgets;
+  if (!Array.isArray(widgets)) return;
+  for (const widget of widgets) {
+    if (!widget || typeof widget !== 'object') continue;
+    if (widget.type === 'rss') throw new HttpError(403, 'DEMO_DISABLED', 'RSS feed widgets are disabled in the demo.');
+    if (widget.type === 'photos') {
+      const sourceId = typeof widget.config?.sourceId === 'string' ? widget.config.sourceId.trim() : '';
+      const albumId = typeof widget.config?.albumId === 'string' ? widget.config.albumId.trim() : '';
+      if ((sourceId && sourceId !== DEMO_PHOTO_SOURCE_ID) || (albumId && albumId !== DEMO_PHOTO_ALBUM_ID)) {
+        throw new HttpError(403, 'DEMO_DISABLED', 'Only the pretend Immich demo album can be used in the demo.');
+      }
+    }
+  }
+}
+
+function requireDemoEditableDisplay(id: string): any {
+  const row = resolveAdminDisplayProfile(id);
+  if (DEMO_MODE && row.slug !== 'demo') {
+    throw new HttpError(403, 'DEMO_DISABLED', 'Only the demo Big Screen can be edited in the demo.');
+  }
+  return row;
+}
+
 export async function registerRoutes(app: FastifyInstance): Promise<void> {
   // Global baseline rate limit for every route; individual routes can override
   // via config.rateLimit, and sensitive handlers keep their stricter limits.
   await app.register(fastifyRateLimit, { global: true, max: 600, timeWindow: 60_000 });
+  await registerApiDocs(app);
+  // Track open SSE streams so shutdown can end them cleanly instead of waiting
+  // for a browser tab to disconnect.
+  const activeSseStreams = new Set<() => void>();
+  app.addHook('preClose', async () => {
+    for (const close of activeSseStreams) close();
+    activeSseStreams.clear();
+  });
   // The Big Screen board runs in a sandboxed iframe (opaque origin), so its
   // read-only API allows token-authenticated cross-origin requests without
   // cookies. Tokens are scoped read-only and revoked from Admin → Displays.
   app.addHook('onSend', async (req, reply, payload) => {
     if (DEMO_MODE) {
       reply.header('X-Robots-Tag', 'noindex, nofollow');
-      reply.header('Cache-Control', 'no-store');
+      // Signed display photo media is immutable for the lifetime of the demo
+      // generation and may be cached briefly; everything else stays no-store.
+      if (!(req.url || '').startsWith('/api/display/photo/')) reply.header('Cache-Control', 'no-store');
     }
     if ((req.url || '').startsWith('/api/display/')) {
       reply.header('Access-Control-Allow-Origin', '*');
@@ -454,6 +499,16 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
       member: publicMember(member),
       ...(csrfToken ? { csrfToken } : {}),
     };
+  });
+
+  // Demo-mode pre-paired Big Screen: any visitor can open /display without
+  // pairing. Issues/reuses one read-only token for the seeded `demo` profile.
+  app.get('/api/demo/display', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (_req, reply) => {
+    if (!DEMO_MODE) throw notFound('Not found.');
+    const session = getDemoDisplaySession();
+    reply.header('Cache-Control', 'no-store');
+    if (!session) throw new HttpError(503, 'DEMO_DISPLAY_NOT_READY', 'The demo Big Screen is still starting. Refresh in a moment.');
+    return session;
   });
 
   // ---- Display shell, core Big Screen assets and pairing ------------------
@@ -1063,6 +1118,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     if (body.scope === 'admin' && ctx.member.role !== 'admin') {
       throw forbidden('Only admins can create an admin API key.', 'ADMIN_REQUIRED');
     }
+    disableApiDocsIfNoKeys();
     const ts = nowIso();
     const activeCount = Number(
       qGet<any>(
@@ -1097,6 +1153,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     const key = qGet<any>('SELECT id FROM api_keys WHERE id = ? AND member_id = ?', P(req).id, ctx.member.id);
     if (!key) throw notFound('API key not found.');
     qRun('UPDATE api_keys SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL', nowIso(), key.id);
+    disableApiDocsIfNoKeys();
     return { ok: true };
   });
 
@@ -1327,6 +1384,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     const closeStream = () => {
       if (closed) return;
       closed = true;
+      activeSseStreams.delete(closeStream);
       clearInterval(heartbeat);
       bus.off('change', onChange);
       try {
@@ -1335,6 +1393,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
         /* ignore */
       }
     };
+    activeSseStreams.add(closeStream);
     const heartbeat = setInterval(() => {
       // Revalidate the device/member periodically so revocations end the stream.
       if (!deviceStillValid(liveCtx.device.id, liveCtx.member.id)) {
@@ -1776,6 +1835,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
         external_sharing_enabled: !!getSetting<boolean>('external_sharing_enabled', false),
         default_event_reminder: Number(getSetting<number>('default_event_reminder', 30)),
         default_task_reminder: Number(getSetting<number>('default_task_reminder', 60)),
+        api_docs_enabled: isApiDocsEnabled(),
       },
     };
   });
@@ -1909,6 +1969,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
       // credentials can't revive if re-promoted.
       qRun('DELETE FROM sessions WHERE member_id = ?', existing.id);
       qRun("UPDATE api_keys SET revoked_at = ? WHERE member_id = ? AND scope = 'admin' AND revoked_at IS NULL", nowIso(), existing.id);
+      disableApiDocsIfNoKeys();
     }
     if (resultingKind === 'child' && existing.kind !== 'child') {
       revokeAccess(existing.id);
@@ -2099,7 +2160,25 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     const key = qGet<any>('SELECT id FROM api_keys WHERE id = ?', P(req).id);
     if (!key) throw notFound('API key not found.');
     qRun('UPDATE api_keys SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL', nowIso(), key.id);
+    disableApiDocsIfNoKeys();
     return { ok: true };
+  });
+
+  // ---- Swagger API docs toggle --------------------------------------------
+  app.get('/api/admin/api-docs', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
+    if (!authAdmin(req, reply)) return reply;
+    return apiDocsStatus();
+  });
+
+  app.put('/api/admin/api-docs', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
+    if (!authAdmin(req, reply)) return reply;
+    const body = z.object({ enabled: z.boolean() }).parse(req.body || {});
+    if (body.enabled && activeApiKeyCount() < 1) {
+      throw conflict('Create an API key before turning on the API docs.', 'API_KEY_REQUIRED');
+    }
+    setApiDocsEnabled(body.enabled);
+    announce();
+    return apiDocsStatus();
   });
 
   // ---- Statuses ------------------------------------------------------------
@@ -2288,7 +2367,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     if (!authAdmin(req, reply)) return reply;
     return {
       providers: [{ id: 'immich', name: 'Immich', description: 'Self-hosted photo library — paste its server URL and an API key.' }],
-      sources: listPhotoSources(),
+      sources: DEMO_MODE ? [demoPhotoSource()] : listPhotoSources(),
     };
   });
 
@@ -2308,6 +2387,10 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
 
   app.get('/api/admin/photo-sources/:id/albums', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     if (!authAdmin(req, reply)) return reply;
+    if (DEMO_MODE) {
+      if (P(req).id !== DEMO_PHOTO_SOURCE_ID) throw notFound('Photo source not found.');
+      return { albums: demoPhotoAlbums() };
+    }
     return { albums: await listPhotoAlbums(P(req).id) };
   });
 
@@ -2392,25 +2475,31 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
 
   app.put('/api/admin/displays/:id/board', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     if (!authAdmin(req, reply)) return reply;
+    const row = requireDemoEditableDisplay(P(req).id);
     const body = (req.body || {}) as Record<string, unknown>;
     if (!body.board || typeof body.board !== 'object') throw badRequest('Send a board configuration.');
-    const board = saveDisplayBoard(P(req).id, body.board);
+    assertDemoBoardAllowed(body.board);
+    const board = saveDisplayBoard(row.id, body.board);
     announce();
     return { ok: true, board, board_customized: true };
   });
 
   app.put('/api/admin/displays/:id/boards', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     if (!authAdmin(req, reply)) return reply;
+    const row = requireDemoEditableDisplay(P(req).id);
     const body = (req.body || {}) as Record<string, unknown>;
     if (!Array.isArray(body.boards)) throw badRequest('Send a board library.');
-    const result = saveDisplayBoardLibrary(P(req).id, body);
+    if (DEMO_MODE) {
+      for (const entry of body.boards) assertDemoBoardAllowed((entry as any)?.config);
+    }
+    const result = saveDisplayBoardLibrary(row.id, body);
     announce();
     return { ok: true, ...result };
   });
 
   app.post('/api/admin/displays/:id/preview', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     if (!authAdmin(req, reply)) return reply;
-    const row = resolveAdminDisplayProfile(P(req).id);
+    const row = requireDemoEditableDisplay(P(req).id);
     let viewMember: any = null;
     if (row.view_member_id) {
       viewMember = getEntity('member', row.view_member_id);
@@ -2423,6 +2512,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
       throw badRequest('Orientation must be landscape or portrait.', 'BOARD_INVALID');
     }
     const orientation = body.orientation === 'portrait' || body.orientation === 'landscape' ? body.orientation : displayOrientationForRow(row);
+    if (body.board !== undefined) assertDemoBoardAllowed(body.board);
     const boardOverride = body.board !== undefined ? normalizeDisplayBoard(body.board, orientation) : undefined;
     const snapshot = await buildDisplaySnapshotWithWeather(
       { token: row, device: row, profile: row, viewMember },

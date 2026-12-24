@@ -12,9 +12,10 @@
     preview: false,
     clockNodes: [],
     weatherNodes: [],
-    photoTimers: [],
+    photoWidgets: {},
     photoPositions: {},
     photoOrders: {},
+    scrollAnims: [],
     rotation: null,
     rotationIndex: -1,
     currentDark: false,
@@ -53,9 +54,9 @@
   }
   function normalizeFontScale(v) {
     const n = Number(v);
-    if (!Number.isFinite(n)) return 1.1;
+    if (!Number.isFinite(n)) return 1;
     const stepped = Math.round(n / 0.05) * 0.05;
-    return Math.min(1.6, Math.max(0.8, Math.round(stepped * 100) / 100));
+    return Math.min(1.4, Math.max(0.6, Math.round(stepped * 100) / 100));
   }
   function hexToRgb(hex) {
     const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || ''));
@@ -188,7 +189,7 @@
   }
   function addWidgetHead(section, title, meta) {
     const head = el('div', { class: 'bs-widget-head' }, [
-      el('h2', { text: title }),
+      el('h2', { class: 'bs-autoscroll' }, [el('span', { class: 'bs-scroll-inner', text: title })]),
       meta ? el('span', { class: 'bs-pill', text: meta }) : null,
     ]);
     section.appendChild(head);
@@ -202,7 +203,7 @@
     const dateEl = el('div', { class: 'bs-clock-date', text: '' });
     const wrap = el('div', { class: 'bs-clock' }, [timeEl, cfg.showDate ? dateEl : null]);
     section.appendChild(wrap);
-    state.clockNodes.push({ timeEl, dateEl, cfg });
+    state.clockNodes.push({ wrap, timeEl, dateEl, cfg });
   }
   function updateClocks() {
     const zone = tz();
@@ -248,8 +249,8 @@
           el('div', { class: 'bs-event-bar', style: `background:${occ.calendar_color || '#0E8F8B'}` }),
           el('div', { class: 'bs-event-time', text: timeLabel }),
           el('div', { class: 'bs-event-body' }, [
-            el('div', { class: 'bs-event-title', text: occ.title || '(untitled)' }),
-            cfg.showLocation && occ.location ? el('div', { class: 'bs-event-meta', text: occ.location }) : null,
+            el('div', { class: 'bs-event-title bs-autoscroll', 'data-autoscroll': 'multi' }, [el('span', { class: 'bs-scroll-inner', text: occ.title || '(untitled)' })]),
+            cfg.showLocation && occ.location ? el('div', { class: 'bs-event-meta bs-autoscroll' }, [el('span', { class: 'bs-scroll-inner', text: occ.location })]) : null,
           ]),
         ]);
         body.appendChild(row);
@@ -296,7 +297,9 @@
         for (const occ of evs.slice(0, maxShow)) {
           const row = el('div', { class: 'bs-month-ev' }, [
             el('span', { class: 'dot', style: `background:${occ.calendar_color || '#0E8F8B'}` }),
-            el('span', { text: (occ.all_day ? '' : fmtTime(occ.start_at) + ' ') + (occ.title || '(untitled)') }),
+            el('span', { class: 'bs-month-ev-text bs-autoscroll' }, [
+              el('span', { class: 'bs-scroll-inner', text: (occ.all_day ? '' : fmtTime(occ.start_at) + ' ') + (occ.title || '(untitled)') }),
+            ]),
           ]);
           cell.appendChild(row);
         }
@@ -376,7 +379,7 @@
         const row = el('div', { class: 'bs-task' + (complete ? ' done' : '') }, [
           el('div', { class: 'bs-check', 'aria-hidden': 'true' }),
           el('div', { class: 'bs-task-main' }, [
-            el('div', { class: 'bs-task-title', text: task.title || '(untitled)' }),
+            el('div', { class: 'bs-task-title bs-autoscroll', 'data-autoscroll': 'multi' }, [el('span', { class: 'bs-scroll-inner', text: task.title || '(untitled)' })]),
             cfg.showMeta && meta.length ? el('div', { class: 'bs-task-meta' }, meta) : null,
           ]),
         ]);
@@ -412,14 +415,14 @@
         block.appendChild(el('div', { class: 'bs-list-head' }, [
           el('div', { class: 'bs-list-name' }, [
             el('span', { class: 'bs-list-icon', style: `background:${rgba(list.color || '#0E8F8B', 0.16)}`, text: list.icon || '📝' }),
-            el('span', { text: list.name || 'List' }),
+            el('span', { class: 'bs-list-name-text bs-autoscroll' }, [el('span', { class: 'bs-scroll-inner', text: list.name || 'List' })]),
           ]),
           el('span', { class: 'bs-list-count', text: items.length ? items.length + ' left' : 'All done' }),
         ]));
         for (const item of items.slice(0, maxItems)) {
-          block.appendChild(el('div', { class: 'bs-item', text: (item.qty ? item.qty + ' · ' : '') + (item.text || '') }));
+          block.appendChild(el('div', { class: 'bs-item bs-autoscroll' }, [el('span', { class: 'bs-scroll-inner', text: (item.qty ? item.qty + ' · ' : '') + (item.text || '') })]));
         }
-        if (items.length > maxItems) block.appendChild(el('div', { class: 'bs-item', text: '+ ' + (items.length - maxItems) + ' more' }));
+        if (items.length > maxItems) block.appendChild(el('div', { class: 'bs-item bs-autoscroll' }, [el('span', { class: 'bs-scroll-inner', text: '+ ' + (items.length - maxItems) + ' more' })]));
         wrap.appendChild(block);
       }
     }
@@ -444,6 +447,44 @@
     }
     section.appendChild(wrap);
     if (w) state.weatherNodes.push(wrap);
+  }
+
+  function fitClockWidgets() {
+    for (const node of state.clockNodes || []) {
+      const wrap = node.wrap;
+      if (!wrap) continue;
+      const children = [node.timeEl, node.dateEl].filter((child) => child && child.offsetParent !== null);
+      const availableHeight = wrap.clientHeight;
+      const availableWidth = wrap.clientWidth;
+      if (!children.length || availableHeight <= 0 || availableWidth <= 0) continue;
+      const setScale = (scale) => wrap.style.setProperty('--clock-fit', String(Math.round(scale * 100) / 100));
+      const fits = () => {
+        let total = 0;
+        for (const child of children) {
+          const cs = getComputedStyle(child);
+          const rect = child.getBoundingClientRect();
+          if (rect.width > availableWidth + 0.5 || child.scrollWidth > availableWidth + 0.5) return false;
+          total += rect.height + (parseFloat(cs.marginTop) || 0) + (parseFloat(cs.marginBottom) || 0);
+        }
+        return total <= availableHeight + 0.5;
+      };
+      setScale(1);
+      if (fits()) continue;
+      let lo = 0.35;
+      let hi = 1;
+      let best = lo;
+      for (let i = 0; i < 8; i++) {
+        const mid = (lo + hi) / 2;
+        setScale(mid);
+        if (fits()) {
+          best = mid;
+          lo = mid;
+        } else {
+          hi = mid;
+        }
+      }
+      setScale(best);
+    }
   }
 
   function fitWeatherWidgets() {
@@ -485,20 +526,42 @@
   function renderPhotosWidget(section, widget, data) {
     const cfg = Object.assign({ sourceId: '', albumId: '', interval: 15, fit: 'cover', shuffle: true }, widget.config || {});
     section.classList.add('bs-widget-photos');
+    const album = cfg.sourceId && cfg.albumId ? (data.photo_albums || []).find((a) => a && a.source_id === cfg.sourceId && a.album_id === cfg.albumId) : null;
+    const allPhotos = album && Array.isArray(album.photos) ? album.photos.filter((p) => p && p.id && p.url) : [];
+    // Reuse the live photo widget across snapshots/rotation ticks so the
+    // slideshow isn't rebuilt and the current image isn't reloaded every 30s.
+    const cacheKey = JSON.stringify({
+      sourceId: cfg.sourceId,
+      albumId: cfg.albumId,
+      interval: cfg.interval,
+      fit: cfg.fit,
+      shuffle: cfg.shuffle,
+      error: album && album.error,
+      photos: allPhotos.map((p) => p.id + '|' + p.url),
+    });
+    const existing = state.photoWidgets[widget.id];
+    if (existing && existing.key === cacheKey) {
+      section.appendChild(existing.wrap);
+      return;
+    }
+    if (existing) {
+      clearInterval(existing.timer);
+      delete state.photoWidgets[widget.id];
+    }
     const wrap = el('div', { class: 'bs-photos bs-photos-' + (cfg.fit === 'contain' ? 'contain' : 'cover') });
+    const entry = { key: cacheKey, wrap, timer: null };
+    state.photoWidgets[widget.id] = entry;
     if (!cfg.sourceId || !cfg.albumId) {
       wrap.appendChild(el('div', { class: 'bs-empty bs-photos-empty', text: 'Choose a photo album in Oppidum → Admin → Displays → Edit board.' }));
       section.appendChild(wrap);
       return;
     }
-    const album = (data.photo_albums || []).find((a) => a && a.source_id === cfg.sourceId && a.album_id === cfg.albumId);
     if (!album) {
       wrap.appendChild(el('div', { class: 'bs-empty bs-photos-empty', text: 'Loading album…' }));
       section.appendChild(wrap);
       return;
     }
     const albumKey = cfg.sourceId + ':' + cfg.albumId;
-    const allPhotos = Array.isArray(album.photos) ? album.photos.filter((p) => p && p.id && p.url) : [];
     if ((album.error && !allPhotos.length) || !allPhotos.length) {
       wrap.appendChild(el('div', { class: 'bs-empty bs-photos-empty', text: album.error || 'No photos in this album yet.' }));
       section.appendChild(wrap);
@@ -537,7 +600,7 @@
     show(0, photos[idx]);
     if (photos.length > 1) {
       const intervalMs = Math.max(5, clampInt(cfg.interval, 5, 3600, 15)) * 1000;
-      const timer = setInterval(() => {
+      entry.timer = setInterval(() => {
         idx = (idx + 1) % photos.length;
         state.photoPositions[widget.id] = idx;
         const next = 1 - active;
@@ -545,7 +608,6 @@
         layers[active].classList.remove('active');
         active = next;
       }, intervalMs);
-      state.photoTimers.push(timer);
     }
     section.appendChild(wrap);
   }
@@ -581,11 +643,85 @@
         const label = key === todayKey() ? 'Today · ' + fmtTime(item.published_at) : fmtDayMonth(item.published_at);
         if (label) children.push(el('div', { class: 'bs-rss-meta', text: label }));
       }
-      children.push(el('div', { class: 'bs-rss-title', text: item.title || '(untitled)' }));
-      if (cfg.showSummary && item.summary) children.push(el('div', { class: 'bs-rss-summary', text: item.summary }));
+      children.push(el('div', { class: 'bs-rss-title bs-autoscroll', 'data-autoscroll': 'multi' }, [el('span', { class: 'bs-scroll-inner', text: item.title || '(untitled)' })]));
+      if (cfg.showSummary && item.summary) children.push(el('div', { class: 'bs-rss-summary bs-autoscroll', 'data-autoscroll': 'multi' }, [el('span', { class: 'bs-scroll-inner', text: item.summary })]));
       body.appendChild(el('div', { class: 'bs-rss-item' }, children));
     }
     section.appendChild(body);
+  }
+
+  // ------------------------------ Auto-scroll -----------------------------
+  function setupAutoScroll() {
+    if (Array.isArray(state.scrollAnims)) {
+      for (const anim of state.scrollAnims) {
+        try { anim.cancel(); } catch { /* ignore */ }
+      }
+    }
+    state.scrollAnims = [];
+    const reduceMotion = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    const disabled = !state.board || state.board.scrollText === false || reduceMotion;
+    const grid = $('board-grid');
+    if (grid) grid.classList.toggle('no-autoscroll', disabled);
+    const nodes = Array.from(document.querySelectorAll('.bs-autoscroll'));
+    if (disabled) {
+      for (const container of nodes) {
+        container.classList.remove('is-scrolling', 'bs-scroll-mode');
+        container.style.removeProperty('--scroll-distance');
+      }
+      return;
+    }
+    const pending = [];
+    let maxDistance = 0;
+    for (const container of nodes) {
+      const inner = container.querySelector(':scope > .bs-scroll-inner');
+      if (!inner) continue;
+      container.classList.remove('is-scrolling', 'bs-scroll-mode');
+      container.style.removeProperty('--scroll-distance');
+      const multi = container.getAttribute('data-autoscroll') === 'multi';
+      if (multi) {
+        const clipped = inner.getBoundingClientRect().height > container.clientHeight + 1;
+        if (!clipped) continue;
+        container.classList.add('bs-scroll-mode');
+      }
+      const distance = Math.ceil(inner.getBoundingClientRect().width - container.clientWidth);
+      if (distance < 2) continue;
+      container.classList.add('is-scrolling');
+      container.style.setProperty('--scroll-distance', `-${distance}px`);
+      pending.push({ inner, distance });
+      if (distance > maxDistance) maxDistance = distance;
+    }
+    if (!pending.length || typeof Element === 'undefined' || typeof Element.prototype.animate !== 'function') return;
+    // One shared pace and cycle for every scrolling entry on this board: all
+    // start together, travel at the same px/s, hold their full text when they
+    // arrive, then reset together and repeat after a short pause.
+    const speed = 60;
+    const startDelayMs = 1200;
+    const endHoldMs = 3200;
+    const maxScrollMs = (maxDistance / speed) * 1000;
+    const cycleMs = startDelayMs + maxScrollMs + endHoldMs;
+    const startOffset = startDelayMs / cycleMs;
+    // Keep every item on its full text for the whole end hold, then jump back
+    // together at the very end of the cycle.
+    const jumpOffset = 1 - Math.min(0.0005, 0.5 / cycleMs);
+    const timeline = document.timeline;
+    const sharedStart = timeline && typeof timeline.currentTime === 'number' ? timeline.currentTime : null;
+    for (const { inner, distance } of pending) {
+      const scrollMs = (distance / speed) * 1000;
+      const endOffset = (startDelayMs + scrollMs) / cycleMs;
+      const endX = `translateX(${-distance}px)`;
+      const frames = [
+        { offset: 0, transform: 'translateX(0)' },
+        { offset: startOffset, transform: 'translateX(0)' },
+        { offset: endOffset, transform: endX },
+        { offset: Math.max(endOffset + 1e-6, jumpOffset), transform: endX },
+        { offset: 1, transform: 'translateX(0)' },
+      ];
+      const anim = inner.animate(frames, { duration: cycleMs, iterations: Infinity, easing: 'linear' });
+      if (sharedStart !== null) {
+        try { anim.startTime = sharedStart; } catch { /* keep default start */ }
+      }
+      state.scrollAnims.push(anim);
+    }
   }
 
   // ------------------------------ Board -----------------------------------
@@ -595,10 +731,6 @@
     if (!grid || !data) return;
     state.clockNodes = [];
     state.weatherNodes = [];
-    if (Array.isArray(state.photoTimers)) {
-      for (const timer of state.photoTimers) clearInterval(timer);
-    }
-    state.photoTimers = [];
     clear(grid);
     const board = state.board || data.board || { widgets: [] };
     const orientation = data.display && data.display.orientation === 'portrait' ? 'portrait' : 'landscape';
@@ -623,8 +755,17 @@
       }
       grid.appendChild(section);
     }
+    // Drop slideshow timers for photo widgets no longer on this board.
+    const activePhotoIds = new Set(widgets.filter((w) => w && w.type === 'photos').map((w) => w.id));
+    for (const [id, entry] of Object.entries(state.photoWidgets)) {
+      if (activePhotoIds.has(id)) continue;
+      if (entry && entry.timer) clearInterval(entry.timer);
+      delete state.photoWidgets[id];
+    }
     updateClocks();
+    fitClockWidgets();
     fitWeatherWidgets();
+    setupAutoScroll();
   }
 
   function rotationIntervalMs() {
@@ -743,6 +884,17 @@
       syncRotationBoard(false);
       refreshDaylight();
     }, 1000);
+  }
+
+  // Web fonts can finish loading after the first render, changing text widths;
+  // re-fit and re-measure scrolling once they are ready.
+  if (document.fonts && document.fonts.ready && typeof document.fonts.ready.then === 'function') {
+    document.fonts.ready.then(() => {
+      if (!state.snapshot) return;
+      fitClockWidgets();
+      fitWeatherWidgets();
+      setupAutoScroll();
+    }).catch(() => {});
   }
 
   window.addEventListener('message', (ev) => {

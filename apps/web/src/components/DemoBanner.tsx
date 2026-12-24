@@ -19,17 +19,24 @@ export function DemoBanner({ admin = false }: { admin?: boolean }) {
       </summary>
       <div className="demo-banner-body">
         <p>
-          {admin ? <strong>The admin console is read-only in the demo. </strong> : null}
+          {admin ? <strong>The admin console is read-only in the demo, except the demo Big Screen board editor under Displays. </strong> : null}
           This is a shared playground, not a real household. Everything you create resets automatically, and the following are disabled:
         </p>
         <ul>
           <li>Photo and file uploads</li>
           <li>External event sharing, guest RSVP links and calendar feeds / iCal subscriptions</li>
-          <li>CalDAV, Google/Microsoft, Immich and display pairing</li>
+          <li>CalDAV, Google/Microsoft, real Immich connections, display pairing and RSS feed widgets</li>
           <li>Push notifications, API keys, backups, password and security changes</li>
           <li>Invites, member changes and other admin edits</li>
         </ul>
-        <p>Try tasks, events, lists, comments, themes and the read-only admin console freely.</p>
+        <p>
+          Try tasks, events, lists, comments, themes and the read-only admin console freely — and open the{' '}
+          <a href="/display" target="_blank" rel="noreferrer">
+            pre-paired demo Big Screen
+          </a>{' '}
+          (no pairing needed). Under <strong>Admin → Displays → Edit board</strong> you can rearrange the boards, change text sizes,
+          themes and rotation, and try the bundled pretend Immich album.
+        </p>
       </div>
     </details>
   );

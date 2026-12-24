@@ -8,8 +8,6 @@ import { HOST, MAX_UPLOAD_BYTES, PORT, WEB_DIST } from './config.ts';
 import { registerSecurityHeaders } from './headers.ts';
 import { HttpError } from './errors.ts';
 import { registerRoutes } from './routes.ts';
-import { findDisplayProfileBySlug } from './displayService.ts';
-import { DISPLAY_SHELL_HTML } from './displayShell.ts';
 import { startScheduler } from './scheduler.ts';
 
 const app = Fastify({
@@ -20,6 +18,9 @@ const app = Fastify({
   // client-spoofable left-most X-Forwarded-For value.
   trustProxy: '127.0.0.1',
   bodyLimit: 2 * 1024 * 1024,
+  // Long-lived SSE streams and browser keep-alive sockets must not prevent a
+  // graceful SIGTERM shutdown (demo resets and container restarts would hang).
+  forceCloseConnections: true,
 });
 
 await app.register(cookie);
@@ -56,6 +57,10 @@ app.setErrorHandler((err: any, req, reply) => {
 
 await registerRoutes(app);
 
+// Short, friendly link to the household manual (the HTML file lives in the
+// built web app and is served by @fastify/static below).
+app.get('/manual', async (_req, reply) => reply.redirect('/manual.html'));
+
 // Security headers for every response (API, static app, feeds and errors).
 registerSecurityHeaders(app);
 
@@ -85,11 +90,6 @@ app.setNotFoundHandler((req, reply) => {
   if (url.startsWith('/api/') || url.startsWith('/feeds/') || req.method !== 'GET') {
     return reply.code(404).send({ error: 'Not found.', code: 'NOT_FOUND' });
   }
-  const pathname = url.split('?')[0] || '';
-  const shortSlug = /^\/([a-z0-9][a-z0-9-]{0,39})\/?$/.exec(pathname);
-  if (shortSlug && findDisplayProfileBySlug(shortSlug[1]!)) {
-    return reply.header('Cache-Control', 'no-cache').header('Content-Type', 'text/html; charset=utf-8').send(DISPLAY_SHELL_HTML);
-  }
   if (hasWeb) {
     return reply.header('Cache-Control', 'no-cache').type('text/html; charset=utf-8').send(fs.readFileSync(path.join(WEB_DIST, 'index.html')));
   }
@@ -107,6 +107,9 @@ try {
 
 for (const sig of ['SIGTERM', 'SIGINT'] as const) {
   process.once(sig, async () => {
+    // Never let graceful close hang a restart indefinitely; force exit soon.
+    const deadline = setTimeout(() => process.exit(0), 3_000);
+    deadline.unref();
     try {
       await app.close();
     } finally {

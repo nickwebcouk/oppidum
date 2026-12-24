@@ -15,6 +15,7 @@ const { registerRoutes } = await import('./routes.ts');
 const { registerSecurityHeaders } = await import('./headers.ts');
 const { HttpError } = await import('./errors.ts');
 const { createEntity, qGet, qRun } = await import('./db.ts');
+const { rebaseStoredFontScaleText } = await import('./displayService.ts');
 const { defaultBoardConfig, normalizeBoardConfig, rotateBoardWidgets, BOARD_THEME_PRESETS, BOARD_WIDGET_DEFS, computeDaylight, findBoardWidgetPlacement } = await import('@oppidum/shared');
 
 const app = Fastify({ logger: false, trustProxy: '127.0.0.1' });
@@ -69,10 +70,17 @@ test('board config: defaults, validation, save, snapshot, preview, copy/paste no
   assert.deepEqual(normalizeBoardConfig(portraitDefault, 'portrait').widgets, portraitDefault.widgets);
   const landscapeDefault = defaultBoardConfig('landscape');
   assert.equal('orientation' in normalizeBoardConfig(landscapeDefault, 'landscape'), false);
-  assert.equal(normalizeBoardConfig(landscapeDefault, 'landscape').fontScale, 1.1);
-  assert.equal(normalizeBoardConfig({ ...landscapeDefault, fontScale: 9 }, 'landscape').fontScale, 1.6);
-  assert.equal(normalizeBoardConfig({ ...landscapeDefault, fontScale: 0.5 }, 'landscape').fontScale, 0.8);
+  assert.equal(normalizeBoardConfig(landscapeDefault, 'landscape').fontScale, 1);
+  assert.equal(normalizeBoardConfig(landscapeDefault, 'landscape').scrollText, true);
+  assert.equal(normalizeBoardConfig({ ...landscapeDefault, scrollText: false }, 'landscape').scrollText, false);
+  assert.equal(normalizeBoardConfig({ ...landscapeDefault, fontScale: 9 }, 'landscape').fontScale, 1.4);
+  assert.equal(normalizeBoardConfig({ ...landscapeDefault, fontScale: 0.5 }, 'landscape').fontScale, 0.6);
   assert.equal(normalizeBoardConfig({ ...landscapeDefault, fontScale: 1.26 }, 'landscape').fontScale, 1.25);
+  const rebase = (fontScale: number) => JSON.parse(rebaseStoredFontScaleText(JSON.stringify({ ...landscapeDefault, fontScale })) || '{}').fontScale;
+  assert.equal(rebase(1.5), 1);
+  assert.equal(rebase(1.1), 0.75);
+  assert.equal(rebase(2), 1.35);
+  assert.equal(rebaseStoredFontScaleText(JSON.stringify({ ...landscapeDefault, fontScale: undefined })), null);
   const rotatedPortrait = rotateBoardWidgets(landscapeDefault.widgets, 'landscape', 'portrait');
   assert.deepEqual(rotatedPortrait, portraitDefault.widgets);
   const rotatedBack = rotateBoardWidgets(rotatedPortrait, 'portrait', 'landscape');

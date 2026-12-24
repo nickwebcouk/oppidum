@@ -28,6 +28,8 @@ import {
   type DisplayRotation,
 } from '@oppidum/shared';
 import { adminApi, apiError, copyText } from '../app/adminClient';
+import { useApp } from '../app/context';
+import { DemoDisabledNote } from './DemoBanner';
 import { toast } from '../app/toast';
 
 function overlaps(a: BoardWidget, b: BoardWidget): boolean {
@@ -107,6 +109,8 @@ export function BoardEditor({
   onClose: () => void;
   onSaved?: () => void | Promise<void>;
 }) {
+  const { bootstrap } = useApp();
+  const demo = !!bootstrap?.demo?.enabled;
   const previewEntry = '/display/app/index.html';
   const [library, setLibrary] = useState<SavedBoardEntry[]>([]);
   const [displayOrientation, setDisplayOrientation] = useState<BoardOrientation>('landscape');
@@ -586,6 +590,10 @@ export function BoardEditor({
     try {
       const parsed = JSON.parse(importText);
       const normalized = normalizeBoardConfig(parsed, displayOrientation);
+      if (demo && normalized.widgets.some((w) => w.type === 'rss')) {
+        setImportError('RSS feed widgets are disabled in the demo.');
+        return;
+      }
       const id = newId();
       const baseName = normalized.name || 'Imported board';
       const name = uniqueBoardName(baseName, library);
@@ -641,6 +649,14 @@ export function BoardEditor({
           </button>
         </div>
       </div>
+
+      {demo ? (
+        <div style={{ padding: '0 16px' }}>
+          <DemoDisabledNote>
+            Demo mode: rearrange widgets, change text sizes, themes, rotation and the demo album freely. RSS feed widgets are disabled; changes reset when the demo resets.
+          </DemoDisabledNote>
+        </div>
+      ) : null}
 
       {loadError ? (
         <div className="centered-page">
@@ -800,7 +816,7 @@ export function BoardEditor({
 
             <section className="panel-soft stack-sm">
               <strong className="small">Add a widget</strong>
-              {BOARD_WIDGET_DEFS.map((def) => (
+              {BOARD_WIDGET_DEFS.filter((def) => !demo || def.type !== 'rss').map((def) => (
                 <button key={def.type} type="button" className="board-palette-btn" onClick={() => addWidget(def)} title={def.description}>
                   <span className="board-palette-icon" aria-hidden="true">{def.icon}</span>
                   <span style={{ minWidth: 0 }}>
@@ -812,6 +828,7 @@ export function BoardEditor({
                   <Plus size={15} style={{ marginLeft: 'auto', flex: 'none' }} />
                 </button>
               ))}
+              {demo ? <p className="help" style={{ margin: 0 }}>RSS feed widgets are disabled in the demo.</p> : null}
             </section>
 
             <p className="help">
@@ -950,7 +967,7 @@ export function BoardEditor({
                   style={{ width: '100%' }}
                 />
                 <div className="chips" role="group" aria-label="Text size presets">
-                  {[90, 100, 110, 125, 150].map((pct) => (
+                  {[80, 90, 100, 110, 125, 140].map((pct) => (
                     <button
                       key={pct}
                       type="button"
@@ -963,9 +980,22 @@ export function BoardEditor({
                   ))}
                 </div>
                 <p className="help" style={{ marginTop: 0 }}>
-                  Scales text across the whole display for easier reading without changing the widget layout. Default is 110%. Also included in exported board config.
+                  Scales text across the whole display for easier reading without changing the widget layout. Default is 100%. Also included in exported board config.
                 </p>
               </div>
+              <label className="check-row" style={{ alignItems: 'flex-start' }}>
+                <input
+                  type="checkbox"
+                  checked={board.scrollText !== false}
+                  onChange={(e) => setBoard((prev) => (prev ? { ...prev, scrollText: e.target.checked } : prev))}
+                />
+                <span>
+                  Scroll long text
+                  <span className="help" style={{ display: 'block', marginTop: 2 }}>
+                    Moves long titles and list items sideways so the full text can be read. Turn off to keep them still and clipped.
+                  </span>
+                </span>
+              </label>
             </section>
 
             {selected && selectedDef ? (
@@ -1102,6 +1132,7 @@ export function BoardEditor({
                         })() : (
                           <p className="help" style={{ marginTop: 0 }}>Pick a photo source first.</p>
                         )}
+                        {demo ? <p className="help" style={{ margin: 0 }}>Demo mode uses the bundled pretend Immich album above — no server or API key needed.</p> : null}
                         <div className="row">
                           <div className="field" style={{ flex: 1 }}>
                             <label htmlFor="photos-interval">Change every (seconds)</label>

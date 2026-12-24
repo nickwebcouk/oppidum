@@ -25,7 +25,13 @@ export function demoBlockMessage(method: string, url: string): string | null {
       return 'Account settings and security are disabled in the demo.';
     }
     if (path.startsWith('/api/admin/backups')) return 'Backups are disabled in the demo.';
-    if (path.startsWith('/api/admin/photo-sources') || path.startsWith('/api/admin/calendar-oauth') || path.startsWith('/api/admin/caldav')) {
+    // The demo offers one pretend built-in photo album so the Photos widget
+    // can be previewed and edited without connecting a real Immich server.
+    if (path.startsWith('/api/admin/photo-sources')) {
+      if (/^\/api\/admin\/photo-sources(?:\/[^/]+\/albums)?$/.test(path)) return null;
+      return 'Calendar and photo integrations are disabled in the demo.';
+    }
+    if (path.startsWith('/api/admin/calendar-oauth') || path.startsWith('/api/admin/caldav')) {
       return 'Calendar and photo integrations are disabled in the demo.';
     }
     if (path.startsWith('/api/oauth/')) return 'External integrations are disabled in the demo.';
@@ -44,6 +50,10 @@ export function demoBlockMessage(method: string, url: string): string | null {
     ['POST', /^\/api\/categories$/],
     ['POST', /^\/api\/labels$/],
     ['POST', /^\/api\/admin\/logout$/],
+    // Demo visitors may edit the pre-paired demo Big Screen's boards and use
+    // the live preview; route handlers restrict this to the `demo` display.
+    ['PUT', /^\/api\/admin\/displays\/[^/]+\/(?:board|boards)$/],
+    ['POST', /^\/api\/admin\/displays\/[^/]+\/preview$/],
   ];
   if (allowed.some(([m, re]) => method === m && re.test(path))) return null;
 

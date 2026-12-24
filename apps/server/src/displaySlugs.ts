@@ -1,8 +1,9 @@
 import { slugify } from './util.ts';
 
 /**
- * Single-segment paths that belong to the app or server. Display slugs cannot
- * use these because /<slug> is also a supported display URL.
+ * Reserved single-segment paths that belong to the app or server. Display slugs
+ * avoid these so display links like /display/admin cannot be confused with app
+ * routes.
  */
 export const DISPLAY_RESERVED_SLUGS = new Set([
   'admin',

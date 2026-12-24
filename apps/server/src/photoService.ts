@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { newId } from '@oppidum/shared';
-import { PHOTO_CACHE_DIR } from './config.ts';
+import { DEMO_MODE, PHOTO_CACHE_DIR } from './config.ts';
 import { qAll, qGet, qRun } from './db.ts';
 import { HttpError, badRequest, notFound } from './errors.ts';
 import { sanitizeOutboundUrl } from './urlSafety.ts';
@@ -57,7 +57,38 @@ export interface DisplayPhotoAlbum {
   error?: string;
 }
 
+export const DEMO_PHOTO_SOURCE_ID = 'demo-immich';
+export const DEMO_PHOTO_ALBUM_ID = 'demo-family';
+export const DEMO_PHOTO_ITEMS = [
+  { id: 'picnic', title: 'Summer picnic', file: 'demo-1.jpg' },
+  { id: 'beach', title: 'Beach day', file: 'demo-2.jpg' },
+  { id: 'bike', title: 'Pelican bike ride', file: 'demo-3.jpg' },
+  { id: 'christmas', title: 'Christmas morning', file: 'demo-4.jpg' },
+  { id: 'garden', title: 'Garden helper', file: 'demo-5.jpg' },
+  { id: 'roast', title: 'Sunday roast', file: 'demo-6.jpg' },
+] as const;
+
+/** Pretend Immich source offered in demo mode (no external server or key). */
+export function demoPhotoSource() {
+  return {
+    id: DEMO_PHOTO_SOURCE_ID,
+    provider: 'immich',
+    name: 'Demo family album (pretend Immich)',
+    base_url: 'Demo mode — bundled pretend album',
+    has_key: true,
+    created_at: '2026-12-24T00:00:00.000Z',
+    updated_at: '2026-12-24T00:00:00.000Z',
+  };
+}
+
+export function demoPhotoAlbums() {
+  return [{ id: DEMO_PHOTO_ALBUM_ID, name: 'Demo family album', asset_count: DEMO_PHOTO_ITEMS.length }];
+}
+
 const albumInflight = new Map<string, Promise<AlbumManifest>>();
+// The bundled demo photos are small and immutable; keep them in memory so the
+// Photos board never touches disk while polling.
+const demoPhotoBuffers = new Map<string, Buffer>();
 
 function publicSource(row: PhotoSourceRow) {
   return {
@@ -165,6 +196,7 @@ async function fetchImmichAlbums(source: PhotoSourceRow): Promise<ImmichAlbum[]>
 }
 
 export async function listPhotoAlbums(sourceId: string) {
+  if (DEMO_MODE && sourceId === DEMO_PHOTO_SOURCE_ID) return demoPhotoAlbums();
   const source = getPhotoSourceRow(sourceId);
   if (source.provider !== 'immich') throw badRequest('That photo source is not supported.');
   return fetchImmichAlbums(source);
@@ -428,6 +460,24 @@ export async function buildDisplayPhotoAlbums(
   }
   const out: DisplayPhotoAlbum[] = [];
   for (const ref of refs.values()) {
+    if (DEMO_MODE && ref.sourceId === DEMO_PHOTO_SOURCE_ID && ref.albumId === DEMO_PHOTO_ALBUM_ID) {
+      out.push({
+        source_id: ref.sourceId,
+        album_id: ref.albumId,
+        name: 'Demo family album',
+        asset_count: DEMO_PHOTO_ITEMS.length,
+        photos: DEMO_PHOTO_ITEMS.map((p) => ({
+          id: p.id,
+          title: p.title,
+          url: photoMediaUrl(displayId, ref.sourceId, ref.albumId, p.id),
+        })),
+      });
+      continue;
+    }
+    if (DEMO_MODE && ref.sourceId === DEMO_PHOTO_SOURCE_ID) {
+      out.push({ source_id: ref.sourceId, album_id: ref.albumId, name: 'Demo family album', asset_count: 0, photos: [], error: 'Choose the Demo family album in Oppidum → Admin → Displays → Edit board.' });
+      continue;
+    }
     const source = qGet<PhotoSourceRow>('SELECT * FROM photo_sources WHERE id = ?', ref.sourceId);
     if (!source) {
       out.push({ source_id: ref.sourceId, album_id: ref.albumId, name: 'Photo album', asset_count: 0, photos: [], error: 'Photo source was removed.' });
@@ -462,6 +512,21 @@ export async function buildDisplayPhotoAlbums(
 
 export async function readCachedPhoto(sourceId: string, albumId: string, assetId: string): Promise<{ buffer: Buffer; mime: string } | null> {
   assertSafeId(assetId, 'Photo');
+  if (sourceId === DEMO_PHOTO_SOURCE_ID) {
+    if (!DEMO_MODE || albumId !== DEMO_PHOTO_ALBUM_ID) return null;
+    const item = DEMO_PHOTO_ITEMS.find((p) => p.id === assetId);
+    if (!item) return null;
+    const cached = demoPhotoBuffers.get(item.file);
+    if (cached) return { buffer: cached, mime: 'image/jpeg' };
+    try {
+      const buffer = await fs.promises.readFile(new URL(`../display/demo-photos/${item.file}`, import.meta.url));
+      if (!buffer.length) return null;
+      demoPhotoBuffers.set(item.file, buffer);
+      return { buffer, mime: 'image/jpeg' };
+    } catch {
+      return null;
+    }
+  }
   const manifest = readManifest(sourceId, albumId);
   if (!manifest) return null;
   const photo = manifest.photos.find((p) => p.id === assetId);

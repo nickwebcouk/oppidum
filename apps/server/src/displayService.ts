@@ -11,6 +11,7 @@ import {
   defaultDisplayRotation,
   newId,
   normalizeBoardConfig,
+  normalizeBoardFontScale,
   normalizeBoardOrientation,
   type BoardConfig,
   type BoardOrientation,
@@ -21,7 +22,7 @@ import {
   type WeatherInfo,
 } from '@oppidum/shared';
 import { CORE_DISPLAY_ID, CORE_DISPLAY_NAME } from './displayApp.ts';
-import { currentSeq, decodeRow, getEntity, getSetting, qAll, qGet, qRun, toClientRecord, transaction } from './db.ts';
+import { currentSeq, decodeRow, getEntity, getSetting, qAll, qGet, qRun, setSetting, toClientRecord, transaction } from './db.ts';
 import { HttpError, badRequest, conflict, notFound } from './errors.ts';
 import { publicMember } from './auth.ts';
 import { fetchSolarTimes, fetchWeather } from './weather.ts';
@@ -688,6 +689,51 @@ export function revokeDisplayDevice(profileId: string, deviceId: string): { ok: 
   return { ok: true };
 }
 
+/**
+ * Demo-mode only: a stable read-only token for the seeded `demo` display
+ * profile. Stored encrypted in settings so every visitor gets the same
+ * pre-paired demo screen, and so the admin console shows one "Demo screen"
+ * rather than a new token per visitor.
+ */
+export function getDemoDisplaySession(): { token: string; display: { id: string; name: string; slug: string; view_member_id: string | null } } | null {
+  ensureDisplayProfiles();
+  const profile = findDisplayProfileBySlug('demo');
+  if (!profile) return null;
+  const display = {
+    id: profile.id as string,
+    name: profile.name as string,
+    slug: profile.slug as string,
+    view_member_id: (profile.view_member_id as string | null) || null,
+  };
+  const settingKey = 'demo_display_token_enc';
+  const stored = getSetting<string | null>(settingKey, null);
+  if (stored) {
+    try {
+      const token = decryptSecret(stored);
+      const row = qGet<any>('SELECT id FROM display_tokens WHERE token_hash = ? AND revoked_at IS NULL AND profile_id = ?', hashToken(token), profile.id);
+      if (row) return { token, display };
+    } catch {
+      /* fall through and issue a fresh demo token */
+    }
+  }
+  const token = `opp_disp_${randomToken(32)}`;
+  const ts = nowIso();
+  qRun(
+    `INSERT INTO display_tokens (id, addon_id, name, view_member_id, token_prefix, token_hash, created_at, last_seen_at, revoked_at, profile_id)
+     VALUES (?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?)`,
+    newId(),
+    CORE_DISPLAY_ID,
+    'Demo screen',
+    display.view_member_id,
+    token.slice(0, 12),
+    hashToken(token),
+    ts,
+    profile.id,
+  );
+  setSetting(settingKey, encryptSecret(token));
+  return { token, display };
+}
+
 export interface DisplayAuthContext {
   /** The paired screen/device row. */
   token: any;
@@ -889,5 +935,45 @@ export async function buildDisplaySnapshotWithWeather(ctx: DisplayAuthContext, o
   return snapshot;
 }
 
+const FONT_SCALE_REBASE_KEY = 'display_font_scale_rebased_100';
+
+/** Convert pre-rebase stored scales (where base CSS was 1.5x smaller) so boards keep their look. */
+export function rebaseStoredFontScaleText(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  let cfg: any;
+  try {
+    cfg = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (!cfg || typeof cfg !== 'object' || Array.isArray(cfg) || cfg.fontScale === undefined || cfg.fontScale === null) return null;
+  const oldScale = Number(cfg.fontScale);
+  if (!Number.isFinite(oldScale)) return null;
+  const rebased = normalizeBoardFontScale(oldScale / 1.5);
+  if (rebased === oldScale) return null;
+  cfg.fontScale = rebased;
+  return JSON.stringify(cfg);
+}
+
+function migrateDisplayFontScalesOnce(): void {
+  if (getSetting<boolean>(FONT_SCALE_REBASE_KEY, false)) return;
+  transaction(() => {
+    for (const row of qAll<any>('SELECT id, config FROM display_boards')) {
+      const next = rebaseStoredFontScaleText(row.config);
+      if (next) qRun('UPDATE display_boards SET config = ? WHERE id = ?', next, row.id);
+    }
+    for (const row of qAll<any>('SELECT id, board_config FROM display_profiles')) {
+      const next = rebaseStoredFontScaleText(row.board_config);
+      if (next) qRun('UPDATE display_profiles SET board_config = ? WHERE id = ?', next, row.id);
+    }
+    for (const row of qAll<any>('SELECT id, board_config FROM display_tokens')) {
+      const next = rebaseStoredFontScaleText(row.board_config);
+      if (next) qRun('UPDATE display_tokens SET board_config = ? WHERE id = ?', next, row.id);
+    }
+    setSetting(FONT_SCALE_REBASE_KEY, true);
+  });
+}
+
 // Ensure legacy display tokens have profiles as soon as this module loads.
 ensureDisplayProfiles();
+migrateDisplayFontScalesOnce();

@@ -229,6 +229,9 @@ export function LoginPage({ inviteCode }: { inviteCode?: string }) {
                 </button>
               </form>
             )}
+            <p className="help" style={{ textAlign: 'center', margin: 0 }}>
+              Want to see Big Screen? <a href="/display" target="_blank" rel="noreferrer">Open the pre-paired demo display ↗</a> — no pairing needed.
+            </p>
           </>
         ) : (
           <>

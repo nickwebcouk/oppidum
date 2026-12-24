@@ -763,9 +763,9 @@ export interface BoardWidget {
   config: Record<string, any>;
 }
 
-export const BOARD_FONT_SCALE_MIN = 0.8;
-export const BOARD_FONT_SCALE_MAX = 1.6;
-export const BOARD_FONT_SCALE_DEFAULT = 1.1;
+export const BOARD_FONT_SCALE_MIN = 0.6;
+export const BOARD_FONT_SCALE_MAX = 1.4;
+export const BOARD_FONT_SCALE_DEFAULT = 1;
 export const BOARD_FONT_SCALE_STEP = 0.05;
 
 export function normalizeBoardFontScale(value: unknown): number {
@@ -780,8 +780,10 @@ export interface BoardConfig {
   name?: string;
   /** Show the household/status header above the widget grid. */
   showHeader: boolean;
-  /** Multiplier for widget/header text size (0.8–1.6; default 1.1). */
+  /** Multiplier for widget/header text size (0.6–1.4; default 1 = 100%). */
   fontScale: number;
+  /** Scroll overflowing titles/list items sideways; true unless explicitly disabled. */
+  scrollText: boolean;
   theme: BoardTheme;
   widgets: BoardWidget[];
 }
@@ -1065,6 +1067,7 @@ export function normalizeBoardConfig(input: unknown, orientationOverride?: unkno
   const name = typeof raw.name === 'string' ? raw.name.trim().slice(0, 60) : undefined;
   const showHeader = raw.showHeader !== false;
   const fontScale = normalizeBoardFontScale(raw.fontScale);
+  const scrollText = raw.scrollText !== false;
   const orientation = normalizeBoardOrientation(orientationOverride !== undefined ? orientationOverride : raw.orientation);
   const dims = boardOrientationDims(orientation);
   const theme = resolveBoardTheme(raw.theme);
@@ -1101,7 +1104,7 @@ export function normalizeBoardConfig(input: unknown, orientationOverride?: unkno
     if (widgets.some((other) => overlaps(other, widget))) throw new Error(`${def.name} overlaps another widget.`);
     widgets.push(widget);
   }
-  return { version: 1, ...(name ? { name } : {}), showHeader, fontScale, theme, widgets };
+  return { version: 1, ...(name ? { name } : {}), showHeader, fontScale, scrollText, theme, widgets };
 }
 
 export interface BoardPlacement {
@@ -1438,6 +1441,7 @@ export function createBoardFromPreset(
     name: preset.name,
     showHeader: true,
     fontScale: BOARD_FONT_SCALE_DEFAULT,
+    scrollText: true,
     theme: resolveBoardTheme({ preset: themeInput?.preset || 'sunny', colors: themeInput?.colors || {} }),
     widgets: boardPresetWidgets(preset.id, orientation),
   };

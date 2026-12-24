@@ -6,6 +6,9 @@ import { nowIso } from './util.ts';
 
 export const db = new DatabaseSync(DB_PATH);
 db.exec('PRAGMA journal_mode = WAL;');
+// WAL + NORMAL stays crash-safe yet avoids an fsync on every small write, which
+// matters on low-end hosts with slow virtual disks.
+db.exec('PRAGMA synchronous = NORMAL;');
 db.exec('PRAGMA foreign_keys = ON;');
 db.exec('PRAGMA busy_timeout = 5000;');
 

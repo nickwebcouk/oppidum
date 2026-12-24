@@ -743,7 +743,7 @@ export function EventSheet({
                       <option value="7">In 7 days</option>
                       <option value="30">In 30 days</option>
                       <option value="90">In 90 days</option>
-                      <option value="">Never</option>
+                      <option value="">Never expires</option>
                     </select>
                   </div>
                   <button type="button" className="btn btn-secondary btn-sm" disabled={linkBusy} onClick={() => void createShareLink()}>

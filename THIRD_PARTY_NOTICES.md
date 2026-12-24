@@ -2,7 +2,7 @@
 
 Oppidum is licensed under the **GNU Affero General Public License v3.0 only** (`AGPL-3.0-only`). See [LICENSE](LICENSE) for the full licence text.
 
-This file lists the third-party software included in the production dependency tree (the server runtime and the built web app), their licences and copyright notices, followed by the applicable licence texts. Generated from `npm ls --omit=dev --all --long` on 2026-12-21.
+This file lists the third-party software included in the production dependency tree (the server runtime and the built web app), their licences and copyright notices, followed by the applicable licence texts. Generated from `npm ls --omit=dev --all --long` on 2026-12-21; updated 2026-12-23 for API docs and security dependency updates.
 
 ## Production dependencies by licence
 
@@ -18,8 +18,12 @@ This file lists the third-party software included in the production dependency t
 - `@fastify/forwarded` 3.1.2 — Copyright (c) 2014-2017 Douglas Christopher Wilson; Copyright (c) 2021-present The Fastify team <https://github.com/fastify/fastify#team>
 - `@fastify/merge-json-schemas` 0.2.2 — Copyright (c) 2024-present The Fastify team <https://github.com/fastify/fastify#team>
 - `@fastify/proxy-addr` 5.1.3 — Copyright (c) 2014-2016 Douglas Christopher Wilson; Copyright (c) 2021-present The Fastify team <https://github.com/fastify/fastify#team>
+- `@fastify/rate-limit` 10.3.0 — Tomas Della Vedova - @delvedor (http://delved.org)
 - `@fastify/send` 4.2.1 — Copyright (c) 2012 TJ Holowaychuk; Copyright (c) 2014-2022 Douglas Christopher Wilson; Copyright (c) 2023-present The Fastify team <https://github.com/fastify/fastify#team>
+- `@fastify/swagger` 9.10.0 — Copyright (c) 2017-present The Fastify team <https://github.com/fastify/fastify#team>
+- `@fastify/swagger-ui` 6.1.5 — Copyright (c) 2022-present The Fastify team <https://github.com/fastify/fastify#team>
 - `@fastify/static` 11.0.0 — Copyright (c) 2017-present The Fastify team <https://github.com/fastify/fastify#team>
+- `@fastify/static` 10.1.12 — Copyright (c) 2017-present The Fastify team <https://github.com/fastify/fastify#team>
 - `@hexagon/base64` 1.1.28 — Copyright (c) 2021-2022 Hexagon <github.com/Hexagon>
 - `@levischuck/tiny-cbor` 0.2.13 — Copyright (c) 2025 Levi
 - `@lukeed/ms` 2.0.2 — Copyright (c) Luke Edwards <luke.edwards05@gmail.com> (lukeed.com)
@@ -91,6 +95,7 @@ This file lists the third-party software included in the production dependency t
 - `is-fullwidth-code-point` 3.0.0 — Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (sindresorhus.com)
 - `is-unsafe` 2.0.3 — Copyright (c) 2026 Natural Intelligence
 - `json-schema-ref-resolver` 3.0.1 — Copyright (c) 2023-present The Fastify team <https://github.com/fastify/fastify#team>
+- `json-schema-resolver` 3.0.0 — Manuel Spigolon <behemoth89@gmail.com> (https://github.com/Eomm)
 - `json-schema-traverse` 1.0.0 — Copyright (c) 2017 Evgeny Poberezkin
 - `jwa` 2.0.1 — Copyright (c) 2013 Brian J. Brennan
 - `jws` 4.0.1 — Copyright (c) 2013 Brian J. Brennan
@@ -103,6 +108,7 @@ This file lists the third-party software included in the production dependency t
 - `p-try` 2.2.0 — Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (sindresorhus.com)
 - `path-exists` 4.0.0 — Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (sindresorhus.com)
 - `path-expression-matcher` 1.6.2 — Copyright (c) 2024
+- `openapi-types` 12.1.3 — Joseph Spencer
 - `pino` 10.4.0 — Copyright (c) 2016-present Matteo Collina, David Mark Clements and the Pino contributors listed at <https://github.com/pinojs/pino#the-team> and in the README file.
 - `pino-abstract-transport` 3.0.0 — Copyright (c) 2021 pino
 - `pino-std-serializers` 7.1.0 — Copyright Mateo Collina, David Mark Clements, James Sumners
@@ -145,7 +151,7 @@ This file lists the third-party software included in the production dependency t
 - `yargs` 15.4.1 — Copyright 2010 James Halliday (mail@substack.net); Modified work Copyright 2014 Contributors (ben@npmjs.com)
 - `zod` 4.6.7 — Copyright (c) 2025 Colin McDonnell
 
-### ISC (14 packages)
+### ISC (15 packages)
 
 - `cliui` 6.0.0 — Copyright (c) 2015, Contributors
 - `fastq` 1.20.5 — Copyright (c) 2015-2020, Matteo Collina <matteo.collina@gmail.com>
@@ -159,6 +165,7 @@ This file lists the third-party software included in the production dependency t
 - `setprototypeof` 1.2.0 — Copyright (c) 2015, Wes Todd
 - `split2` 4.2.0 — Copyright (c) 2014-2018, Matteo Collina <hello@matteocollina.com>
 - `which-module` 2.0.1 — Copyright (c) 2016, Contributors
+- `yaml` 2.9.1 — Copyright Eemeli Aro <eemeli@gmail.com>
 - `y18n` 4.0.3 — Copyright (c) 2015, Contributors
 - `yargs-parser` 18.1.3 — Copyright (c) 2016, Contributors
 
@@ -181,10 +188,11 @@ This file lists the third-party software included in the production dependency t
 - `minipass` 7.1.3 — Isaac Z. Schlueter <i@izs.me> (http://blog.izs.me/)
 - `path-scurry` 3.0.3 — Isaac Z. Schlueter <i@izs.me> (https://blog.izs.me)
 
-### Apache-2.0 (4 packages)
+### Apache-2.0 (5 packages)
 
 - `dexie` 4.4.7 — David Fahlander <https://github.com/dfahlander>
 - `dexie-react-hooks` 4.4.0 — David Fahlander <https://github.com/dfahlander>
+- Swagger UI static bundle (shipped inside `@fastify/swagger-ui`) — SmartBear Software Inc. <https://swagger.io/tools/swagger-ui/>
 - `ecdsa-sig-formatter` 1.0.11 — D2L Corporation
 - `reflect-metadata` 0.2.2 — Ron Buckton <ron.buckton@microsoft.com>
 
