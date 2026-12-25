@@ -109,8 +109,8 @@ export function BoardEditor({
   onClose: () => void;
   onSaved?: () => void | Promise<void>;
 }) {
-  const { bootstrap } = useApp();
-  const demo = !!bootstrap?.demo?.enabled;
+  const { demo: demoInfo } = useApp();
+  const demo = !!demoInfo?.enabled;
   const previewEntry = '/display/app/index.html';
   const [library, setLibrary] = useState<SavedBoardEntry[]>([]);
   const [displayOrientation, setDisplayOrientation] = useState<BoardOrientation>('landscape');

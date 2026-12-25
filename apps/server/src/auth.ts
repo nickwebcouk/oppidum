@@ -103,7 +103,7 @@ export function authDevice(
       }
       return resolved;
     }
-    reply.code(401).send({ error: 'Enroll this device first.', code: 'DEVICE_REQUIRED' });
+    reply.code(401).send({ error: 'Sign in on a device (x-device-token) or send an API key.', code: 'DEVICE_REQUIRED' });
     return null;
   }
   const device = qGet<any>('SELECT * FROM devices WHERE token_hash = ?', hashToken(token));

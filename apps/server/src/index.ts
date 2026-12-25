@@ -4,9 +4,10 @@ import fastifyStatic from '@fastify/static';
 import fs from 'node:fs';
 import path from 'node:path';
 import { ZodError } from 'zod';
-import { HOST, MAX_UPLOAD_BYTES, PORT, WEB_DIST } from './config.ts';
+import { DEMO_MODE, HOST, MAX_UPLOAD_BYTES, PORT, WEB_DIST } from './config.ts';
 import { registerSecurityHeaders } from './headers.ts';
 import { HttpError } from './errors.ts';
+import { getSetting } from './db.ts';
 import { registerRoutes } from './routes.ts';
 import { startScheduler } from './scheduler.ts';
 
@@ -89,6 +90,19 @@ app.setNotFoundHandler((req, reply) => {
   const url = req.url || '';
   if (url.startsWith('/api/') || url.startsWith('/feeds/') || req.method !== 'GET') {
     return reply.code(404).send({ error: 'Not found.', code: 'NOT_FOUND' });
+  }
+  const pathOnly = url.split('?')[0] || '/';
+  const configured = !!getSetting<boolean>('configured', false);
+  if (DEMO_MODE) {
+    // The public demo has no first-run setup page — never serve it, even if
+    // the database is briefly unconfigured while the demo loop re-seeds.
+    if (pathOnly === '/setup') return reply.redirect('/login');
+  } else if (!configured) {
+    // First-run setup is a web-interface page, not a JSON API endpoint.
+    if (pathOnly !== '/setup') return reply.redirect('/setup');
+    reply.header('Set-Cookie', 'oppidum_setup=1; Path=/; HttpOnly; SameSite=Lax; Max-Age=600');
+  } else if (pathOnly === '/setup') {
+    return reply.redirect('/');
   }
   if (hasWeb) {
     return reply.header('Cache-Control', 'no-cache').type('text/html; charset=utf-8').send(fs.readFileSync(path.join(WEB_DIST, 'index.html')));

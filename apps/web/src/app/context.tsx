@@ -5,6 +5,7 @@ import {
   isColourThemeId,
   type Bootstrap,
   type ColourThemeId,
+  type DemoInfo,
   type MeResponse,
   type MemberRecord,
   type NotificationRecord,
@@ -18,6 +19,7 @@ type ThemePref = 'system' | 'light' | 'dark';
 interface AppContextValue {
   bootstrap: Bootstrap | null;
   bootstrapLoading: boolean;
+  demo: DemoInfo | null;
   refreshBootstrap: () => Promise<void>;
   refreshMe: () => Promise<void>;
   me: MeResponse | null;
@@ -90,6 +92,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const sync = useSyncState();
   const [bootstrap, setBootstrap] = useState<Bootstrap | null>(null);
   const [bootstrapLoading, setBootstrapLoading] = useState(true);
+  const [demoInfo, setDemoInfo] = useState<DemoInfo | null>(null);
   const [me, setMe] = useState<MeResponse | null>(() => readCachedMe());
   const [meLoading, setMeLoading] = useState<boolean>(() => !!sync.token && !readCachedMe());
   const [notifications, setNotifications] = useState<NotificationRecord[]>([]);
@@ -123,13 +126,36 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const refreshBootstrap = useCallback(async () => {
     try {
-      const res = await fetch('/api/bootstrap');
+      const headers: Record<string, string> = {};
+      if (sync.token) headers['x-device-token'] = sync.token;
+      const res = await fetch('/api/bootstrap', { headers, credentials: 'same-origin' });
       if (res.ok) setBootstrap((await res.json()) as Bootstrap);
+      else if (res.status === 401) setBootstrap(null);
     } catch {
       /* offline: keep whatever we had */
-    } finally {
-      setBootstrapLoading(false);
     }
+  }, [sync.token]);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch('/api/demo/config', { cache: 'no-store' });
+        if (res.ok) {
+          const data = (await res.json()) as DemoInfo;
+          if (!cancelled) setDemoInfo(data?.enabled ? data : null);
+        } else if (!cancelled) {
+          setDemoInfo(null);
+        }
+      } catch {
+        if (!cancelled) setDemoInfo(null);
+      } finally {
+        if (!cancelled) setBootstrapLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(() => {
@@ -281,9 +307,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
         const updated: MeResponse = {
           ...prev,
           member: ownMember,
-          members: prev.members.map((m) =>
-            m.id === prev.member.id ? (returned ? { ...m, ...returned } : { ...m, colour_theme: next }) : m,
-          ),
         };
         writeCachedMe(updated);
         return updated;
@@ -323,6 +346,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     () => ({
       bootstrap,
       bootstrapLoading,
+      demo: demoInfo,
       refreshBootstrap,
       refreshMe,
       me,
@@ -331,7 +355,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       email: me?.email ?? null,
       members,
       tz: me?.household.timezone || bootstrap?.household.timezone || 'UTC',
-      householdName: me?.household.name || bootstrap?.household.name || 'Our household',
+      householdName: me?.household.name || bootstrap?.household.name || 'Oppidum',
       defaultCalendarId: me?.default_calendar_id ?? null,
       theme,
       setTheme,
@@ -347,6 +371,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [
       bootstrap,
       bootstrapLoading,
+      demoInfo,
       refreshBootstrap,
       refreshMe,
       me,

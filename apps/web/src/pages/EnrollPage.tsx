@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { ArrowRight, Fingerprint, KeyRound, LogIn, ShieldCheck, UserPlus } from 'lucide-react';
+import { Fingerprint, KeyRound, LogIn, ShieldCheck, UserPlus } from 'lucide-react';
 import { browserSupportsWebAuthn, startAuthentication } from '@simplewebauthn/browser';
 import { useApp } from '../app/context';
 import { setDeviceToken } from '../app/sync';
@@ -44,7 +44,7 @@ function apiMessage(data: any, fallback: string): string {
 
 export function LoginPage({ inviteCode }: { inviteCode?: string }) {
   const navigate = useNavigate();
-  const { bootstrap, householdName } = useApp();
+  const { demo: demoInfo, householdName } = useApp();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [deviceName, setDeviceName] = useState(defaultDeviceName);
@@ -53,8 +53,8 @@ export function LoginPage({ inviteCode }: { inviteCode?: string }) {
   const [mfaToken, setMfaToken] = useState<string | null>(null);
   const [mfaCode, setMfaCode] = useState('');
   const [passkeyBusy, setPasskeyBusy] = useState(false);
-  const demo = bootstrap?.demo?.enabled ? bootstrap.demo : null;
-  const [demoRole, setDemoRole] = useState<'admin' | 'member'>(() => bootstrap?.demo?.users?.[0]?.role || 'admin');
+  const demo = demoInfo?.enabled ? demoInfo : null;
+  const [demoRole, setDemoRole] = useState<'admin' | 'member'>(() => demoInfo?.users?.[0]?.role || 'admin');
   const [demoBusy, setDemoBusy] = useState(false);
   useEffect(() => {
     if (!demo?.users?.length) return;
@@ -67,7 +67,7 @@ export function LoginPage({ inviteCode }: { inviteCode?: string }) {
       return false;
     }
   }, []);
-  const household = bootstrap?.configured ? bootstrap.household.name : householdName;
+  const household = householdName || 'Oppidum';
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -237,16 +237,7 @@ export function LoginPage({ inviteCode }: { inviteCode?: string }) {
           <>
             <p className="lead">Every member has their own email and password. Install Oppidum on any device and sign in there too — no pairing codes.</p>
 
-            {!bootstrap?.configured ? (
-          <>
-            <p className="help" style={{ marginBottom: 10 }}>
-              Oppidum hasn’t been set up yet.
-            </p>
-            <Link to="/setup" className="btn btn-primary btn-block">
-              Set up Oppidum <ArrowRight size={16} />
-            </Link>
-          </>
-        ) : mfaToken ? (
+            {mfaToken ? (
           <form className="stack" onSubmit={submitMfa} noValidate>
             <div className="panel-soft">
               <strong className="small">Two-factor authentication is on</strong>
@@ -348,56 +339,22 @@ export function LoginPage({ inviteCode }: { inviteCode?: string }) {
 // Register with an invite code (creates the member's own login)
 // ---------------------------------------------------------------------------
 
-interface InvitePreview {
-  valid: boolean;
-  reason: string | null;
-  household: { name: string };
-  label?: string | null;
-}
-
 export function RegisterPage() {
   const navigate = useNavigate();
-  const { bootstrap } = useApp();
+  const { householdName } = useApp();
   const [params] = useSearchParams();
   const [code, setCode] = useState(() => formatCodeInput(params.get('code') || ''));
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [deviceName, setDeviceName] = useState(defaultDeviceName);
-  const [preview, setPreview] = useState<InvitePreview | null>(null);
-  const [previewLoading, setPreviewLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const normalized = code.toUpperCase().replace(/[^A-Z0-9]/g, '');
   const platform = useMemo(platformLabel, []);
 
-  useEffect(() => {
-    if (normalized.length < 8) {
-      setPreview(null);
-      return;
-    }
-    let cancelled = false;
-    setPreviewLoading(true);
-    const t = setTimeout(async () => {
-      try {
-        const res = await fetch(`/api/join/preview?code=${encodeURIComponent(normalized)}`);
-        const data = (await res.json()) as InvitePreview;
-        if (!cancelled) setPreview(data);
-      } catch {
-        if (!cancelled) setPreview(null);
-      } finally {
-        if (!cancelled) setPreviewLoading(false);
-      }
-    }, 250);
-    return () => {
-      cancelled = true;
-      clearTimeout(t);
-    };
-  }, [normalized]);
-
   const canSubmit =
     normalized.length === 8 &&
-    !!preview?.valid &&
     name.trim().length > 0 &&
     /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) &&
     password.length >= 10 &&
@@ -428,7 +385,7 @@ export function RegisterPage() {
         return;
       }
       setDeviceToken(data.token);
-      toast(`Welcome to ${preview?.household.name || 'the household'}, ${data.member?.name || name.trim()}!`, 'success');
+      toast(`Welcome to ${householdName}, ${data.member?.name || name.trim()}!`, 'success');
       navigate('/today');
     } catch {
       setError('Couldn’t reach Oppidum. Check your connection and try again.');
@@ -437,7 +394,7 @@ export function RegisterPage() {
     }
   };
 
-  const household = preview?.valid ? preview.household.name : bootstrap?.household.name || 'the household';
+  const household = householdName || 'Oppidum';
 
   return (
     <div className="centered-page">
@@ -455,12 +412,7 @@ export function RegisterPage() {
         <p className="lead">You need an invite code from a household admin — there’s no open registration. Once you create your login, use it on every device where you install Oppidum.</p>
         <p className="help" style={{ marginTop: -4 }}>Tip: install Oppidum as an app — on iPhone/iPad use Safari’s Share → Add to Home Screen; on Android use Chrome’s Install app / Add to Home screen; then sign in there too.</p>
 
-        {!bootstrap?.configured ? (
-          <Link to="/setup" className="btn btn-primary btn-block">
-            Set up Oppidum first <ArrowRight size={16} />
-          </Link>
-        ) : (
-          <form className="stack" onSubmit={submit} noValidate>
+        <form className="stack" onSubmit={submit} noValidate>
             <div className="field">
               <label htmlFor="reg-code">
                 <KeyRound size={13} style={{ verticalAlign: '-2px' }} /> Invite code
@@ -477,13 +429,6 @@ export function RegisterPage() {
                 style={{ fontFamily: 'var(--font-display)', fontWeight: 800, fontSize: '1.15rem', letterSpacing: '0.08em' }}
                 required
               />
-              {normalized.length === 8 && previewLoading ? <p className="help">Checking code…</p> : null}
-              {preview && !preview.valid ? <p className="auth-error">{preview.reason || 'That invite code isn’t valid.'}</p> : null}
-              {preview?.valid ? (
-                <p className="help" style={{ color: 'var(--basil)', fontWeight: 800 }}>
-                  Code accepted — you’re joining {preview.household.name}.{preview.label ? ` (${preview.label})` : ''}
-                </p>
-              ) : null}
             </div>
 
             <div className="row">
@@ -512,7 +457,6 @@ export function RegisterPage() {
               <UserPlus size={16} /> {busy ? 'Creating your account…' : 'Create account & sign in'}
             </button>
           </form>
-        )}
 
         <div className="auth-links">
           <Link to="/login">

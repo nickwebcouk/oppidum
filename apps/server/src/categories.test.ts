@@ -66,7 +66,7 @@ async function push(token: string, ops: any[]) {
 test('categories CRUD, task/list-item assignment and sync exposure', async () => {
   const setup = await app.inject({
     method: 'POST',
-    url: '/api/setup',
+    url: '/setup',
     payload: { householdName: 'Category Test', timezone: 'Europe/London', adminName: 'Admin', adminEmail: 'admin@example.com', password: 'adminpassword123' },
   });
   assert.equal(setup.statusCode, 200, setup.body);

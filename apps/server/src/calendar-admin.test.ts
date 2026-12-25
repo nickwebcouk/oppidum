@@ -88,7 +88,7 @@ function mkEvent(id: string, calendarId: string, extra: Record<string, any> = {}
 test('native default calendars and moving linked events to native', async () => {
   const setup = await app.inject({
     method: 'POST',
-    url: '/api/setup',
+    url: '/setup',
     payload: { householdName: 'Cal Test', timezone: 'Europe/London', adminName: 'Admin', adminEmail: 'admin@example.com', password: 'adminpassword123' },
   });
   assert.equal(setup.statusCode, 200, setup.body);

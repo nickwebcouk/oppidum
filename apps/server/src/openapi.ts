@@ -351,42 +351,8 @@ export function buildOpenApiDocument(opts: { publicDocs?: boolean } = {}): Schem
     }),
   });
 
-  add('get', '/api/bootstrap', 'General', 'Public bootstrap information', {
-    description: 'Whether the household is configured, household name/time zone, version, demo flags and the Web Push public key. No private data.',
-    security: publicAccess,
-  });
-
-  add('post', '/api/setup', 'General', 'Create the household and first admin', {
-    description: 'One-time first-run setup. Fails if Oppidum is already configured.',
-    security: publicAccess,
-    body: jsonBody(
-      {
-        type: 'object',
-        required: ['householdName', 'timezone', 'adminName', 'adminEmail', 'password'],
-        properties: {
-          householdName: { type: 'string', maxLength: 80 },
-          timezone: { type: 'string', example: 'Europe/London' },
-          adminName: { type: 'string' },
-          adminEmail: { type: 'string', format: 'email' },
-          password: { type: 'string', minLength: 10 },
-          weatherLocation: { type: 'string', description: 'Optional town/city for household weather' },
-        },
-      },
-      {
-        householdName: 'The Smiths',
-        timezone: 'Europe/London',
-        adminName: 'Alex',
-        adminEmail: 'alex@example.com',
-        password: 'a-long-password',
-        weatherLocation: 'Bristol',
-      },
-    ),
-  });
-
-  add('get', '/api/join/preview', 'Auth', 'Preview an invite code', {
-    description: 'Check whether an invite code is valid before registering. Public.',
-    security: publicAccess,
-    parameters: [queryParam('code', 'Invite code, e.g. ABCD-EFGH')],
+  add('get', '/api/bootstrap', 'General', 'Authenticated bootstrap information', {
+    description: 'Household name/time zone, version, demo flags, Web Push public key and external-sharing flag. Requires a signed-in device, an API key or an admin console session. First-run setup happens in the web interface; there is no setup API endpoint.',
   });
 
   add('post', '/api/auth/register', 'Auth', 'Register with an invite code', {
@@ -447,7 +413,12 @@ export function buildOpenApiDocument(opts: { publicDocs?: boolean } = {}): Schem
   // -------------------------------------------------------------------------
 
   add('get', '/api/me', 'Me', 'Current member, household and device', {
-    description: 'Returns the caller’s member record, household info, members list and effective settings.',
+    description: 'Returns only the caller’s own device, member record, email, household context and effective settings. Other members are not included — use GET /api/members.',
+  });
+
+  add('get', '/api/members', 'Me', 'List household members', {
+    description: 'Returns the shared household member directory (adults and child profiles) using public member fields only — never emails, passwords, 2FA secrets or personal locations.',
+    response: jsonResponse('Members', { type: 'object', properties: { members: { type: 'array', items: ref('Member') } } }),
   });
 
   add('put', '/api/me/profile', 'Me', 'Update avatar emoji or colour', {
@@ -465,11 +436,12 @@ export function buildOpenApiDocument(opts: { publicDocs?: boolean } = {}): Schem
     }),
   });
 
-  add('put', '/api/me/location', 'Me', 'Set personal weather location', {
+  add('put', '/api/me/weatherlocation', 'Me', 'Set personal weather location', {
+    description: 'Geocodes a town/city and stores it as the caller’s personal weather location (overrides the household default for weather and Big Screen day/night).',
     body: jsonBody({ type: 'object', required: ['query'], properties: { query: { type: 'string', example: 'Bristol' } } }),
   });
 
-  add('delete', '/api/me/location', 'Me', 'Clear personal weather location');
+  add('delete', '/api/me/weatherlocation', 'Me', 'Clear personal weather location');
 
   add('post', '/api/me/password', 'Me', 'Change password', {
     description: 'Requires the signed-in device session and the current password. Existing API keys keep working.',
@@ -516,6 +488,7 @@ export function buildOpenApiDocument(opts: { publicDocs?: boolean } = {}): Schem
   });
 
   add('get', '/api/categories', 'Taxonomy', 'List categories', {
+    description: 'No query parameters. Requires a signed-in device token (`x-device-token`) or an API key.',
     response: jsonResponse('Categories', { type: 'object', properties: { categories: { type: 'array', items: ref('Category') } } }),
   });
 
@@ -528,6 +501,7 @@ export function buildOpenApiDocument(opts: { publicDocs?: boolean } = {}): Schem
   });
 
   add('get', '/api/labels', 'Taxonomy', 'List labels', {
+    description: 'No query parameters. Requires a signed-in device token (`x-device-token`) or an API key.',
     response: jsonResponse('Labels', { type: 'object', properties: { labels: { type: 'array', items: ref('Label') } } }),
   });
 
@@ -1316,18 +1290,6 @@ export function buildOpenApiDocument(opts: { publicDocs?: boolean } = {}): Schem
       external_sharing_enabled: false,
       demo: { enabled: false, reset_minutes: 10, users: [] },
     },
-    'POST /api/setup': {
-      ok: true,
-      csrfToken: 'csrf_example',
-      member: memberExample,
-      household_weather_location: 'Bristol',
-    },
-    'GET /api/join/preview': {
-      valid: true,
-      reason: null,
-      household: { name: 'The Smiths' },
-      label: 'For Sam',
-    },
     'POST /api/auth/register': { token: 'device-session-token', device: deviceExample, member: memberExample },
     'POST /api/auth/login': { token: 'device-session-token', device: deviceExample, member: memberExample },
     'POST /api/auth/login/totp': { token: 'device-session-token', device: deviceExample, member: memberExample },
@@ -1336,17 +1298,16 @@ export function buildOpenApiDocument(opts: { publicDocs?: boolean } = {}): Schem
       device: deviceExample,
       member: { ...memberExample, location_name: 'Bristol', latitude: 51.45, longitude: -2.59 },
       email: 'alex@example.com',
-      members: [memberExample, { ...memberExample, id: 'mem_sam', name: 'Sam', slug: 'sam', role: 'member' }, { ...memberExample, id: 'mem_theo', name: 'Theo', slug: 'theo', kind: 'child', role: 'member', active: true }],
       household: { name: 'The Smiths', timezone: 'Europe/London' },
       default_calendar_id: 'cal_family',
       household_weather_location: 'Bristol',
       settings: { external_sharing_enabled: false, default_event_reminder: 30, default_task_reminder: 60 },
-      feed_urls: [],
     },
+    'GET /api/members': { members: [memberExample, { ...memberExample, id: 'mem_sam', name: 'Sam', slug: 'sam', role: 'member' }, { ...memberExample, id: 'mem_theo', name: 'Theo', slug: 'theo', kind: 'child', role: 'member', active: true }] },
     'PUT /api/me/profile': { ok: true, member: memberExample },
     'PUT /api/me/colour-theme': { ok: true, member: { ...memberExample, colour_theme: 'sunny' } },
-    'PUT /api/me/location': { ok: true, member: { ...memberExample, location_name: 'Bristol', latitude: 51.45, longitude: -2.59 } },
-    'DELETE /api/me/location': { ok: true, member: memberExample },
+    'PUT /api/me/weatherlocation': { ok: true, member: { ...memberExample, location_name: 'Bristol', latitude: 51.45, longitude: -2.59 } },
+    'DELETE /api/me/weatherlocation': { ok: true, member: memberExample },
     'POST /api/me/password': savedExample,
     'GET /api/me/security': {
       totp_enabled: true,
@@ -1545,7 +1506,7 @@ export function buildOpenApiDocument(opts: { publicDocs?: boolean } = {}): Schem
   const requestExamples: Record<string, unknown> = {
     'POST /api/auth/login': { email: 'alex@example.com', password: 'a-long-password', deviceName: 'Kitchen tablet', platform: 'android' },
     'PUT /api/me/profile': { emoji: '🦊', color: '#0E8F8B' },
-    'PUT /api/me/location': { query: 'Bristol' },
+    'PUT /api/me/weatherlocation': { query: 'Bristol' },
     'POST /api/auth/register': { code: 'ABCD-EFGH', name: 'Sam', email: 'sam@example.com', password: 'a-long-password', deviceName: 'Sam phone', platform: 'ios' },
     'POST /api/auth/login/totp': { mfaToken: 'mfa-challenge-token', code: '123456' },
     'PUT /api/me/colour-theme': { colour_theme: 'coast' },
@@ -1663,14 +1624,14 @@ export function buildOpenApiDocument(opts: { publicDocs?: boolean } = {}): Schem
     ? 'A static reference for the Oppidum HTTP API.\n\n' +
       'This page describes the endpoints, expected requests and example success and error replies for Oppidum, the self-hosted family hub. It is a reference only — there is no live Oppidum instance behind this page, so requests are not sent from here. To call the API, run your own Oppidum instance, create an API key in **Settings → API keys**, and send it as `Authorization: Bearer opp_…` or `X-API-Key: opp_…`.\n\n' +
       '## Authentication\n' +
-      'Most endpoints accept an API key. A **user key** acts as that member with their normal visibility; an **admin key** sees all household data and can call `/api/admin/…` endpoints. Browser/session endpoints (device tokens, admin console cookies) are also documented per operation. Keys are stored hashed; revoke any key from Settings at any time. Requests are rate limited (baseline 600 per minute per address).\n\n' +
+      'Most endpoints accept an API key. A **user key** acts as that member with their normal visibility; an **admin key** sees all household data and can call `/api/admin/…` endpoints. Device-session endpoints also accept a signed-in device token (`x-device-token: …` or `Authorization: Device …`); admin console endpoints accept the admin session cookie. Keys are stored hashed; revoke any key from Settings at any time. Requests are rate limited (baseline 600 per minute per address). First-run setup is done in the web interface, not the API.\n\n' +
       '## Reading the examples\n' +
       'Each endpoint shows its expected parameters/body and an example positive (`200`) reply plus example negative error replies (`400`, `401`, `403`, `404`, `409`, `422`, `429`). `POST /api/sync/push` always returns `200` with a per-operation result: check `results[].ok` — a failed operation includes `code` and `error` (for example `VERSION_CONFLICT`) without stopping the rest of the batch.\n\n' +
       '## Sync model\n' +
       'For scripts and integrations, pull with `GET /api/sync/pull?since=0`, keep the returned `cursor`, and push changes with `POST /api/sync/push`. Entities use an `owner_id` / `visibility` / `visible_member_ids` privacy model — admins see everything, other members see shared items plus items assigned/owned or explicitly shared with them.'
     : 'HTTP API for Oppidum, the self-hosted family hub.\n\n' +
       '## Authentication\n' +
-      'Most endpoints accept an API key from **Settings → API keys** or **Admin → API & docs**: send it as `Authorization: Bearer opp_…` or `X-API-Key: opp_…`. Use the **Authorize** button below to paste a key once and try endpoints from this page.\n\n' +
+      'Most endpoints accept an API key from **Settings → API keys** or **Admin → API & docs**: send it as `Authorization: Bearer opp_…` or `X-API-Key: opp_…`. Use the **Authorize** button below to paste a key once and try endpoints from this page. If you are signed in on this browser, Try it out automatically attaches your device token (`x-device-token`) to same-origin requests when no API key is set.\n\n' +
       '- **User key** — acts as that member with their normal visibility (no admin access).\n' +
       '- **Admin key** — available to admins; sees all household data and can call `/api/admin/…` endpoints.\n' +
       '- Browser/session endpoints (device tokens, admin console cookies) are also supported as documented per operation.\n\n' +
@@ -1688,9 +1649,9 @@ export function buildOpenApiDocument(opts: { publicDocs?: boolean } = {}): Schem
       description: infoDescription,
     },
     servers: [{ url: opts.publicDocs ? 'https://your-oppidum.example.com' : APP_URL }],
-    security: [{ bearerAuth: [] }, { apiKeyAuth: [] }],
+    security: [{ bearerAuth: [] }, { apiKeyAuth: [] }, { deviceAuth: [] }],
     tags: [
-      { name: 'General', description: 'Public version and bootstrap endpoints' },
+      { name: 'General', description: 'Version and authenticated bootstrap endpoints' },
       { name: 'Auth', description: 'Sign-in and invite-based registration' },
       { name: 'Me', description: 'Current member, profile, preferences and weather' },
       { name: 'API keys', description: 'Create and revoke personal/admin API keys' },
@@ -1717,6 +1678,12 @@ export function buildOpenApiDocument(opts: { publicDocs?: boolean } = {}): Schem
           in: 'header',
           name: 'X-API-Key',
           description: 'The same API key, sent in the X-API-Key header',
+        },
+        deviceAuth: {
+          type: 'apiKey',
+          in: 'header',
+          name: 'x-device-token',
+          description: 'Signed-in device token from the web app (device endpoints only). Live docs attach this automatically when you are signed in on this browser.',
         },
       },
     },

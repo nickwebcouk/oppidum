@@ -5,8 +5,7 @@ import { resetLocalData, setDeviceToken } from '../app/sync';
 import { toast } from '../app/toast';
 
 export function DemoBanner({ admin = false }: { admin?: boolean }) {
-  const { bootstrap } = useApp();
-  const demo = bootstrap?.demo;
+  const { demo } = useApp();
   if (!demo?.enabled) return null;
   const minutes = demo.reset_minutes;
   return (
@@ -43,8 +42,8 @@ export function DemoBanner({ admin = false }: { admin?: boolean }) {
 }
 
 export function DemoDisabledNote({ children }: { children: ReactNode }) {
-  const { bootstrap } = useApp();
-  if (!bootstrap?.demo?.enabled) return null;
+  const { demo } = useApp();
+  if (!demo?.enabled) return null;
   return (
     <p className="demo-disabled-note" role="note">
       <Info size={14} aria-hidden="true" /> {children}
@@ -53,8 +52,7 @@ export function DemoDisabledNote({ children }: { children: ReactNode }) {
 }
 
 export function DemoSwitchUser() {
-  const { bootstrap, member } = useApp();
-  const demo = bootstrap?.demo;
+  const { demo, member } = useApp();
   const [busy, setBusy] = useState(false);
   if (!demo?.enabled || !member) return null;
   const other = demo.users.find((u) => u.role !== member.role);

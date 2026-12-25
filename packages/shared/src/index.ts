@@ -1506,11 +1506,14 @@ export interface PushResponse {
   server_time: string;
 }
 
+export interface MembersResponse {
+  members: MemberRecord[];
+}
+
 export interface MeResponse {
   device: DeviceInfo;
   member: MemberRecord;
   email: string | null;
-  members: MemberRecord[];
   household: { name: string; timezone: string };
   household_weather_location?: string | null;
   default_calendar_id: string | null;
@@ -1519,7 +1522,6 @@ export interface MeResponse {
     default_event_reminder: number;
     default_task_reminder: number;
   };
-  feed_urls: Array<{ calendar_id: string; url: string }>;
 }
 
 export function isAdmin(member: Pick<MemberRecord, 'role' | 'kind'> | null | undefined): boolean {

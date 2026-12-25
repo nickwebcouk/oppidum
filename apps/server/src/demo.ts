@@ -62,10 +62,10 @@ export function demoBlockMessage(method: string, url: string): string | null {
     return 'External event sharing is disabled in the demo.';
   }
   if (path.startsWith('/api/push/')) return 'Push notifications are disabled in the demo.';
-  if (path.startsWith('/api/me/api-keys') || path.startsWith('/api/me/passkeys') || path.startsWith('/api/me/totp') || /^\/api\/me\/(?:password|location|security)$/.test(path)) {
+  if (path.startsWith('/api/me/api-keys') || path.startsWith('/api/me/passkeys') || path.startsWith('/api/me/totp') || /^\/api\/me\/(?:password|weatherlocation|security)$/.test(path)) {
     return 'Account settings and security changes are disabled in the demo.';
   }
-  if (path === '/api/setup' || path === '/api/join/preview' || path === '/api/auth/register' || /^\/api\/auth\/login/.test(path) || /^\/api\/auth\/passkey/.test(path) || /^\/api\/admin\/login/.test(path)) {
+  if (path === '/setup' || path === '/api/auth/register' || /^\/api\/auth\/login/.test(path) || /^\/api\/auth\/passkey/.test(path) || /^\/api\/admin\/login/.test(path)) {
     return 'Use the demo login dropdown instead.';
   }
   if (path.startsWith('/api/display/pair/') || path.startsWith('/api/display/photo/')) {

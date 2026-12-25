@@ -83,7 +83,7 @@ test('API keys, scopes and self-service profile', async () => {
   // Setup admin household.
   const setup = await app.inject({
     method: 'POST',
-    url: '/api/setup',
+    url: '/setup',
     payload: {
       householdName: 'Key Test',
       timezone: 'Europe/London',

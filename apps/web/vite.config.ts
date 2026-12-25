@@ -24,6 +24,50 @@ function stripManifestThemeColor(): Plugin {
   };
 }
 
+/**
+ * When a new service worker activates after a deploy, reload any open/restored
+ * pages so stale cached JS cannot keep talking to newer server APIs (which is
+ * how an old cached client redirected demo visitors to /setup after bootstrap
+ * became authenticated).
+ */
+function refreshClientsOnServiceWorkerActivate(): Plugin {
+  let outDir = path.resolve(here, 'dist');
+  return {
+    name: 'oppidum-sw-refresh-clients',
+    enforce: 'post',
+    configResolved(config) {
+      outDir = path.resolve(config.root, config.build.outDir || 'dist');
+    },
+    closeBundle() {
+      const file = path.join(outDir, 'sw.js');
+      if (!fs.existsSync(file)) return;
+      let sw = fs.readFileSync(file, 'utf8');
+      if (sw.includes('oppidum-sw-navigate-clients')) return;
+      sw += `
+// oppidum-sw-navigate-clients
+self.addEventListener('activate', function (event) {
+  event.waitUntil(
+    self.clients.claim()
+      .catch(function () {})
+      .then(function () { return self.clients.matchAll({ type: 'window', includeUncontrolled: true }); })
+      .then(function (clients) {
+        clients.forEach(function (client) {
+          try {
+            if (client.url && typeof client.navigate === 'function') {
+              var nav = client.navigate(client.url);
+              if (nav && typeof nav.catch === 'function') nav.catch(function () {});
+            }
+          } catch (e) {}
+        });
+      })
+  );
+});
+`;
+      fs.writeFileSync(file, sw);
+    },
+  };
+}
+
 export default defineConfig({
   plugins: [
     react(),
@@ -70,6 +114,7 @@ export default defineConfig({
       },
     }),
     stripManifestThemeColor(),
+    refreshClientsOnServiceWorkerActivate(),
   ],
   server: {
     port: 5173,

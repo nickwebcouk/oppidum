@@ -5,6 +5,21 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Oppidum — a manual for the household</title>
   <meta name="description" content="A plain-language guide to everything in Oppidum: Today, Tasks, Calendar, Lists, Big Screen, Settings and the admin console." />
+  <meta name="theme-color" content="#FFF4DC" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Oppidum" />
+  <meta property="og:title" content="Oppidum — a manual for the household" />
+  <meta property="og:description" content="A plain-language guide to everything in Oppidum: Today, Tasks, Calendar, Lists, Big Screen, Settings and the admin console." />
+  <meta property="og:url" content="https://oppidum.uk/manual.html" />
+  <meta property="og:image" content="https://oppidum.uk/og.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="Oppidum — the family board that thinks it’s a helpdesk" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Oppidum — a manual for the household" />
+  <meta name="twitter:description" content="A plain-language guide to everything in Oppidum: Today, Tasks, Calendar, Lists, Big Screen, Settings and the admin console." />
+  <meta name="twitter:image" content="https://oppidum.uk/og.png" />
+  <link rel="canonical" href="https://oppidum.uk/manual.html" />
   <meta name="color-scheme" content="light only" />
   <link rel="icon" href="/favicon.ico" sizes="any" />
   <link rel="icon" type="image/svg+xml" href="/icons/icon.svg" />
@@ -727,7 +742,7 @@ Open in Oppidum: https://oppidum.example.com/calendar?event=01example</code></pr
 
       <div class="callout note">
         <strong>Using an API key</strong>
-        Send it as <code>Authorization: Bearer opp_…</code> or <code>X-API-Key: opp_…</code> to the same <code>/api/…</code> endpoints the app uses. A user key acts as you with your normal visibility; an admin key can see everything and use the admin API. Read the <a href="https://oppidum.uk/api/" target="_blank" rel="noreferrer">Oppidum API reference</a> for every endpoint, what it expects, and example success and error replies (read-only — there’s no “Try it out” there). On your own instance an admin can also turn on the interactive Swagger docs in <strong>Admin → API &amp; docs</strong> once an active key exists.
+        Send it as <code>Authorization: Bearer opp_…</code> or <code>X-API-Key: opp_…</code> to the same <code>/api/…</code> endpoints the app uses. A user key acts as you with your normal visibility; an admin key can see everything and use the admin API. Read the <a href="https://oppidum.uk/api/" target="_blank" rel="noreferrer">Oppidum API reference</a> for every endpoint, what it expects, and example success and error replies (read-only — there’s no “Try it out” there). On your own instance an admin can also turn on the interactive Swagger docs in <strong>Admin → API &amp; docs</strong> once an active key exists; if you are signed in on that browser, Try it out automatically sends your device token for device endpoints.
       </div>
     </section>
 
@@ -815,7 +830,7 @@ Open in Oppidum: https://oppidum.example.com/calendar?event=01example</code></pr
       <p>The place to publish interactive Swagger API documentation for developers. API keys themselves are made in <strong>Settings → API keys</strong> by each adult (admins can create admin-scoped keys). For a public, read-only reference you can point developers at <a href="https://oppidum.uk/api/" target="_blank" rel="noreferrer">oppidum.uk/api</a>, which shows what each endpoint expects and example success and error replies without any “Try it out” buttons.</p>
       <ul>
         <li><strong>Enable Swagger API docs</strong> is a switch that only becomes available once at least one active API key exists. Turn it on to publish the reference at <code>/api/docs</code> (with the raw OpenAPI JSON at <code>/api/docs/json</code>).</li>
-        <li>While it’s on, anyone who can reach Oppidum can read the endpoint descriptions and use the page’s <em>Authorize</em> button with an API key to try requests. Every real data call still needs a valid key.</li>
+        <li>While it’s on, anyone who can reach Oppidum can read the endpoint descriptions and use the page’s <em>Authorize</em> button with an API key to try requests. If you are signed in on the same browser, device endpoints also receive your device token automatically. Every real data call still needs a valid key or signed-in device.</li>
         <li>If the last active API key is revoked, the docs turn off automatically. The switch also stays off if you later create a fresh key — turn it back on when you’re ready. Turning it off hides the docs immediately; existing scripts keep working.</li>
         <li>Use <em>Open API docs</em> or <em>Copy link</em> to share the address with your API developer, and <em>OpenAPI JSON</em> for code generators.</li>
       </ul>

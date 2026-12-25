@@ -30,13 +30,19 @@ function Splash({ text }: { text: string }) {
 }
 
 function RequireDevice() {
-  const { bootstrap, bootstrapLoading, me } = useApp();
+  const { bootstrapLoading, me } = useApp();
   const sync = useSyncState();
   if (bootstrapLoading) return <Splash text="Opening Oppidum…" />;
-  if (!bootstrap?.configured) return <Navigate to="/setup" replace />;
   if (!sync.token) return <LoginPage />;
   if (!me) return <Splash text="Waking up your household…" />;
   return <Outlet />;
+}
+
+function SetupRoute() {
+  const { bootstrapLoading, demo } = useApp();
+  if (bootstrapLoading) return <Splash text="Opening Oppidum…" />;
+  if (demo?.enabled) return <Navigate to="/login" replace />;
+  return <SetupPage />;
 }
 
 function NotFoundPage() {
@@ -60,20 +66,18 @@ function JoinRedirect() {
 }
 
 function LoginRoute() {
-  const { bootstrapLoading, bootstrap, me } = useApp();
+  const { bootstrapLoading, me } = useApp();
   const sync = useSyncState();
   if (bootstrapLoading) return <Splash text="Opening Oppidum…" />;
-  if (!bootstrap?.configured) return <Navigate to="/setup" replace />;
   if (sync.token && me) return <Navigate to="/today" replace />;
   return <LoginPage />;
 }
 
 function RegisterRoute() {
-  const { bootstrapLoading, bootstrap, me } = useApp();
+  const { bootstrapLoading, me } = useApp();
   const sync = useSyncState();
   const location = useLocation();
   if (bootstrapLoading) return <Splash text="Opening Oppidum…" />;
-  if (!bootstrap?.configured) return <Navigate to="/setup" replace />;
   if (sync.token && me) return <Navigate to="/today" replace />;
   return <RegisterPage key={location.search} />;
 }
@@ -82,7 +86,7 @@ export function App() {
   return (
     <>
       <Routes>
-        <Route path="/setup" element={<SetupPage />} />
+        <Route path="/setup" element={<SetupRoute />} />
         <Route path="/login" element={<LoginRoute />} />
         <Route path="/register" element={<RegisterRoute />} />
         <Route path="/join" element={<JoinRedirect />} />

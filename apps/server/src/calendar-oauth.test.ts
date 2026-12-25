@@ -68,7 +68,7 @@ function json(status: number, obj: any, headers: Record<string, string> = {}) {
 test('Google Calendar OAuth connect, link, two-way sync, token refresh & Microsoft mapping', async () => {
   const setup = await app.inject({
     method: 'POST',
-    url: '/api/setup',
+    url: '/setup',
     payload: { householdName: 'OAuth Test', timezone: 'Europe/London', adminName: 'Admin', adminEmail: 'admin@example.com', password: 'adminpassword123' },
   });
   assert.equal(setup.statusCode, 200, setup.body);

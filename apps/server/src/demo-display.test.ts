@@ -64,12 +64,17 @@ async function admin(method: string, url: string, payload?: any) {
 test('demo mode exposes a pre-paired Big Screen without visitor pairing', async () => {
   const setup = await app.inject({
     method: 'POST',
-    url: '/api/setup',
+    url: '/setup',
     headers: SEED,
     payload: { householdName: 'Demo Household', timezone: 'Europe/London', adminName: 'Admin', adminEmail: 'admin@example.test', password: 'adminpassword123' },
   });
   assert.equal(setup.statusCode, 200, setup.body);
   absorb(setup);
+
+  const demoConfig = await app.inject({ method: 'GET', url: '/api/demo/config' });
+  assert.equal(demoConfig.statusCode, 200, demoConfig.body);
+  assert.equal(demoConfig.json().enabled, true);
+  assert.ok(Array.isArray(demoConfig.json().users));
 
   // Before any display is seeded the endpoint reports not ready instead of pairing.
   const early = await app.inject({ method: 'GET', url: '/api/demo/display' });

@@ -55,7 +55,7 @@ async function admin(method: string, url: string, payload?: any) {
 test('Swagger API docs are opt-in, require an active API key, and disappear when the last key is revoked', async () => {
   const setup = await app.inject({
     method: 'POST',
-    url: '/api/setup',
+    url: '/setup',
     payload: {
       householdName: 'Docs Test',
       timezone: 'Europe/London',
@@ -132,10 +132,21 @@ test('Swagger API docs are opt-in, require an active API key, and disappear when
   assert.ok(doc.paths['/api/sync/push']);
   assert.ok(doc.paths['/api/admin/api-docs']);
   assert.ok(doc.components.securitySchemes.bearerAuth);
+  assert.ok(doc.components.securitySchemes.deviceAuth);
+  assert.ok(!doc.paths['/api/setup']);
+  assert.ok(!doc.paths['/api/join/preview']);
+  assert.ok(doc.paths['/api/members']);
+  assert.ok(doc.paths['/api/me/weatherlocation']);
+  assert.ok(!doc.paths['/api/me/weather-location']);
 
   const asset = await app.inject({ method: 'GET', url: '/api/docs/static/swagger-ui.css' });
   assert.equal(asset.statusCode, 200, asset.body.slice(0, 200));
   assert.match(String(asset.headers['content-type']), /text\/css/);
+
+  const deviceTokenScript = await app.inject({ method: 'GET', url: '/api/docs/static/theme/device-token.js' });
+  assert.equal(deviceTokenScript.statusCode, 200, deviceTokenScript.body.slice(0, 200));
+  assert.match(String(deviceTokenScript.body), /oppidum_device_token/);
+  assert.match(String(deviceTokenScript.body), /x-device-token/);
 
   // The OpenAPI document is usable by API devs, and the key still works on data endpoints.
   const pull = await app.inject({ method: 'GET', url: '/api/sync/pull?since=0', headers: { authorization: `Bearer ${keyToken}` } });

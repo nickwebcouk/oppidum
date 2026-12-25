@@ -33,6 +33,8 @@ import {
   createSseTicket,
   currentAdmin,
   deviceStillValid,
+  readApiKeyToken,
+  readDeviceToken,
   publicMember,
   rateLimit,
   takeSseTicket,
@@ -411,6 +413,16 @@ function requireDemoEditableDisplay(id: string): any {
 }
 
 export async function registerRoutes(app: FastifyInstance): Promise<void> {
+  // The first-run interface submits a normal HTML form to POST /setup.
+  app.addContentTypeParser('application/x-www-form-urlencoded', { parseAs: 'string' }, (_req, body, done) => {
+    const out: Record<string, string> = {};
+    try {
+      for (const [k, v] of new URLSearchParams(String(body || ''))) if (!(k in out)) out[k] = v;
+      done(null, out);
+    } catch {
+      done(null, {});
+    }
+  });
   // Global baseline rate limit for every route; individual routes can override
   // via config.rateLimit, and sensitive handlers keep their stricter limits.
   await app.register(fastifyRateLimit, { global: true, max: 600, timeWindow: 60_000 });
@@ -467,7 +479,32 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
 
   app.get('/api/version', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async () => VERSION);
 
-  app.get('/api/bootstrap', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async () => publicBootstrap());
+  function authenticatedBootstrap(req: FastifyRequest, reply: FastifyReply) {
+    if (readDeviceToken(req) || readApiKeyToken(req)) {
+      const ctx = authDevice(req, reply);
+      return ctx ? publicBootstrap() : null;
+    }
+    const admin = currentAdmin(req);
+    if (!admin) {
+      reply.code(401).send({ error: 'Sign in or send an API key to load bootstrap.', code: 'UNAUTHENTICATED' });
+      return null;
+    }
+    return publicBootstrap();
+  }
+
+  app.get('/api/bootstrap', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    const data = authenticatedBootstrap(req, reply);
+    if (!data) return reply;
+    return data;
+  });
+
+  // Minimal public demo info so the demo sign-in screen can offer its accounts.
+  app.get('/api/demo/config', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (_req, reply) => {
+    if (!DEMO_MODE) throw notFound('Not found.');
+    reply.header('Cache-Control', 'no-store');
+    return demoInfo();
+  });
 
   app.post('/api/demo/login', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     if (!DEMO_MODE) throw notFound('Not found.');
@@ -620,84 +657,110 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
       .send(media.buffer);
   });
 
-  app.post('/api/setup', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
+  app.post('/setup', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     requireRate(req, 'setup', 10, 10 * 60_000);
+    const wantsJson = String(req.headers['content-type'] || '').includes('application/json');
     if (getSetting<boolean>('configured', false)) {
-      throw conflict('Oppidum is already set up. Sign in to the admin console instead.');
+      if (wantsJson) throw conflict('Oppidum is already set up. Sign in to the admin console instead.');
+      return reply.code(303).redirect('/');
     }
-    const body = z
-      .object({
-        householdName: z.string().trim().min(1).max(80),
-        timezone: z.string().trim().min(1).max(80),
-        adminName: z.string().trim().min(1).max(80),
-        adminEmail: emailSchema,
-        password: passwordSchema,
-        weatherLocation: z.string().trim().max(120).optional(),
-      })
-      .parse(req.body);
-    if (!isValidTimezone(body.timezone)) throw badRequest('Pick a valid timezone, e.g. Europe/London.');
-    if (qGet<any>('SELECT id FROM members LIMIT 1')) {
-      throw conflict('Oppidum is already set up.');
+    const origin = typeof req.headers.origin === 'string' ? req.headers.origin : '';
+    const site = req.headers['sec-fetch-site'];
+    // Referrer-Policy: no-referrer can make Chrome send Origin: null on a
+    // same-origin form post, so HTML forms are protected by a SameSite setup
+    // cookie set when GET /setup is served instead.
+    const badOrigin = !!origin && origin !== 'null' && origin !== expectedOrigin;
+    if (badOrigin || site === 'cross-site') {
+      throw forbidden('Security check failed. Reload the setup page and try again.', 'ORIGIN_MISMATCH');
     }
-    let householdWeather: Awaited<ReturnType<typeof geocodePlace>> = null;
-    const weatherQuery = (body.weatherLocation || '').trim();
-    if (weatherQuery) {
-      if (weatherQuery.length < 2) throw badRequest('Enter a town or city for the weather location, or leave it blank.');
-      try {
-        householdWeather = await geocodePlace(weatherQuery);
-      } catch {
-        throw new HttpError(502, 'GEOCODING_UNAVAILABLE', 'Could not look up that place right now. Leave the weather location blank or try again.');
+    if (!wantsJson && parseCookies(req.headers.cookie as string | undefined)['oppidum_setup'] !== '1') {
+      throw forbidden('Setup session expired. Reload the setup page and try again.', 'SETUP_SESSION_REQUIRED');
+    }
+    try {
+      const body = z
+        .object({
+          householdName: z.string().trim().min(1).max(80),
+          timezone: z.string().trim().min(1).max(80),
+          adminName: z.string().trim().min(1).max(80),
+          adminEmail: emailSchema,
+          password: passwordSchema,
+          weatherLocation: z.string().trim().max(120).optional(),
+        })
+        .parse(req.body || {});
+      if (!isValidTimezone(body.timezone)) throw badRequest('Pick a valid timezone, e.g. Europe/London.');
+      if (qGet<any>('SELECT id FROM members LIMIT 1')) {
+        throw conflict('Oppidum is already set up.');
       }
-      if (!householdWeather) throw new HttpError(422, 'PLACE_NOT_FOUND', 'Could not find that place. Try a nearby town or city, or leave it blank.');
-    }
-    const password_hash = await hashPassword(body.password);
-    // Re-check after the async hash so two concurrent setup requests can't both
-    // create an admin (everything below is synchronous).
-    if (getSetting<boolean>('configured', false) || qGet<any>('SELECT id FROM members LIMIT 1')) {
-      throw conflict('Oppidum is already set up.');
-    }
-    const slug = slugify(body.adminName);
-    const admin = createEntity('member', {
-      id: newId(),
-      name: body.adminName,
-      slug,
-      kind: 'adult',
-      role: 'admin',
-      email: body.adminEmail,
-      color: MEMBER_COLORS[0],
-      emoji: MEMBER_EMOJIS[0],
-      active: true,
-      password_hash,
-    });
-    setSetting('configured', true);
-    setSetting('household_name', body.householdName);
-    setSetting('timezone', body.timezone);
-    setSetting('external_sharing_enabled', false);
-    setSetting('default_event_reminder', 30);
-    setSetting('default_task_reminder', 60);
-    setHouseholdWeatherLocation(householdWeather);
-    publicVapidKey();
+      let householdWeather: Awaited<ReturnType<typeof geocodePlace>> = null;
+      const weatherQuery = (body.weatherLocation || '').trim();
+      if (weatherQuery) {
+        if (weatherQuery.length < 2) throw badRequest('Enter a town or city for the weather location, or leave it blank.');
+        try {
+          householdWeather = await geocodePlace(weatherQuery);
+        } catch {
+          throw new HttpError(502, 'GEOCODING_UNAVAILABLE', 'Could not look up that place right now. Leave the weather location blank or try again.');
+        }
+        if (!householdWeather) throw new HttpError(422, 'PLACE_NOT_FOUND', 'Could not find that place. Try a nearby town or city, or leave it blank.');
+      }
+      const password_hash = await hashPassword(body.password);
+      // Re-check after the async hash so two concurrent setup requests can't both
+      // create an admin (everything below is synchronous).
+      if (getSetting<boolean>('configured', false) || qGet<any>('SELECT id FROM members LIMIT 1')) {
+        throw conflict('Oppidum is already set up.');
+      }
+      const slug = slugify(body.adminName);
+      const admin = createEntity('member', {
+        id: newId(),
+        name: body.adminName,
+        slug,
+        kind: 'adult',
+        role: 'admin',
+        email: body.adminEmail,
+        color: MEMBER_COLORS[0],
+        emoji: MEMBER_EMOJIS[0],
+        active: true,
+        password_hash,
+      });
+      setSetting('configured', true);
+      setSetting('household_name', body.householdName);
+      setSetting('timezone', body.timezone);
+      setSetting('external_sharing_enabled', false);
+      setSetting('default_event_reminder', 30);
+      setSetting('default_task_reminder', 60);
+      setHouseholdWeatherLocation(householdWeather);
+      publicVapidKey();
 
-    // Seed an inviting starting point: a native Family calendar and a Shopping list.
-    createEntity('calendar', {
-      id: newId(),
-      name: 'Family',
-      color: '#E8AE1F',
-      kind: 'native',
-      connection_id: null,
-      href: null,
-      sort: 1,
-    });
-    createEntity('list', {
-      id: newId(),
-      name: 'Shopping',
-      color: '#0E8F8B',
-      icon: '🛒',
-      sort: 1,
-    });
-    announce();
-    const { csrfToken } = createAdminSession(req, reply, admin.id);
-    return { ok: true, csrfToken, member: publicMember(admin), household_weather_location: householdWeather?.name || null };
+      // Seed an inviting starting point: a native Family calendar and a Shopping list.
+      createEntity('calendar', {
+        id: newId(),
+        name: 'Family',
+        color: '#E8AE1F',
+        kind: 'native',
+        connection_id: null,
+        href: null,
+        sort: 1,
+      });
+      createEntity('list', {
+        id: newId(),
+        name: 'Shopping',
+        color: '#0E8F8B',
+        icon: '🛒',
+        sort: 1,
+      });
+      announce();
+      const { csrfToken } = createAdminSession(req, reply, admin.id);
+      if (wantsJson) return { ok: true, csrfToken, member: publicMember(admin), household_weather_location: householdWeather?.name || null };
+      return reply.code(303).redirect('/admin');
+    } catch (err) {
+      if (wantsJson) throw err;
+      const message =
+        err instanceof HttpError
+          ? err.message
+          : err instanceof z.ZodError
+            ? err.issues.map((i) => i.message).join(' ')
+            : 'Could not finish setup. Check the fields and try again.';
+      return reply.code(303).redirect(`/setup?error=${encodeURIComponent(message)}`);
+    }
   });
 
   app.post('/api/admin/login', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
@@ -750,24 +813,6 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     if (!admin) return { authenticated: false };
     const cookies = (req as any).cookies || {};
     return { authenticated: true, member: memberWithAdminFields(admin), csrfToken: cookies['oppidum_csrf'] || null };
-  });
-
-  app.get('/api/join/preview', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req) => {
-    requireRate(req, 'invite-preview', 60, 10 * 60_000);
-    const code = normalizeInviteCode(String((req.query as any).code || ''));
-    const inv = code ? qGet<any>('SELECT * FROM invites WHERE code = ?', code) : null;
-    const now = Date.now();
-    let reason: string | null = null;
-    if (!inv) reason = 'That invite code wasn’t found.';
-    else if (inv.revoked_at) reason = 'This invite has been revoked.';
-    else if (inv.expires_at && new Date(inv.expires_at).getTime() <= now) reason = 'This invite has expired.';
-    else if (inv.uses >= inv.max_uses) reason = 'This invite has already been used the maximum number of times.';
-    return {
-      valid: !reason,
-      reason,
-      household: { name: getSetting<string>('household_name', 'Our household') },
-      label: inv?.label || null,
-    };
   });
 
   app.post('/api/auth/register', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
@@ -959,7 +1004,6 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     const ctx = authDevice(req, reply);
     if (!ctx) return reply;
     const { device, member } = ctx;
-    const members = qAll<any>('SELECT * FROM members WHERE deleted_at IS NULL ORDER BY kind DESC, created_at ASC').map((m) => publicMember(m));
     return {
       device: {
         id: device.id,
@@ -971,7 +1015,6 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
       },
       member: publicMember(member, { includeLocation: true }),
       email: member.email || null,
-      members,
       household: {
         name: getSetting<string>('household_name', 'Our household'),
         timezone: getSetting<string>('timezone', 'UTC'),
@@ -983,11 +1026,17 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
         default_event_reminder: Number(getSetting<number>('default_event_reminder', 30)),
         default_task_reminder: Number(getSetting<number>('default_task_reminder', 60)),
       },
-      feed_urls: [],
     };
   });
 
-  app.put('/api/me/location', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
+  app.get('/api/members', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
+    const ctx = authDevice(req, reply);
+    if (!ctx) return reply;
+    const members = qAll<any>('SELECT * FROM members WHERE deleted_at IS NULL ORDER BY kind DESC, created_at ASC').map((m) => publicMember(m));
+    return { members };
+  });
+
+  app.put('/api/me/weatherlocation', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     const ctx = authDevice(req, reply);
     if (!ctx) return reply;
     const body = z.object({ query: z.string().trim().min(2).max(100) }).parse(req.body);
@@ -1007,7 +1056,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
     return { ok: true, member: publicMember(updated, { includeLocation: true }) };
   });
 
-  app.delete('/api/me/location', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
+  app.delete('/api/me/weatherlocation', { config: { rateLimit: { max: 600, timeWindow: 60_000 } } }, async (req, reply) => {
     const ctx = authDevice(req, reply);
     if (!ctx) return reply;
     const updated = updateEntity('member', ctx.member.id, {

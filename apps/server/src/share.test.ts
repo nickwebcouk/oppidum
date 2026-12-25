@@ -58,7 +58,7 @@ async function admin(method: string, url: string, payload?: any) {
 test('public share links expose only the guest’s own RSVP', async () => {
   const setup = await app.inject({
     method: 'POST',
-    url: '/api/setup',
+    url: '/setup',
     payload: { householdName: 'Share Test', timezone: 'Europe/London', adminName: 'Admin', adminEmail: 'admin@example.com', password: 'adminpassword123' },
   });
   assert.equal(setup.statusCode, 200, setup.body);

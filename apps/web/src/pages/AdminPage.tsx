@@ -59,14 +59,13 @@ type Tab = (typeof TABS)[number][0];
 // ---------------------------------------------------------------------------
 
 function AdminLogin({ onLogin }: { onLogin: (member: MemberRecord) => void }) {
-  const { bootstrap } = useApp();
+  const { demo } = useApp();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [mfaToken, setMfaToken] = useState<string | null>(null);
   const [mfaCode, setMfaCode] = useState('');
-  const configured = bootstrap?.configured !== false;
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -101,7 +100,7 @@ function AdminLogin({ onLogin }: { onLogin: (member: MemberRecord) => void }) {
     onLogin(res.data.member);
   };
 
-  const isDemo = !!bootstrap?.demo?.enabled;
+  const isDemo = !!demo?.enabled;
 
   if (isDemo) {
     return (
@@ -142,16 +141,7 @@ function AdminLogin({ onLogin }: { onLogin: (member: MemberRecord) => void }) {
         </div>
         <h1>Admin sign in</h1>
         <p className="lead">For managing members, invites, devices, calendars and backups. New members register with an invite code and create their own login.</p>
-        {!configured ? (
-          <>
-            <p className="help" style={{ marginBottom: 10 }}>
-              Oppidum hasn’t been set up yet.
-            </p>
-            <Link className="btn btn-primary btn-block" to="/setup">
-              Set up household
-            </Link>
-          </>
-        ) : mfaToken ? (
+        {mfaToken ? (
           <form className="stack" onSubmit={submitMfa} noValidate>
             <div className="panel-soft">
               <strong className="small">Two-factor authentication is on</strong>
@@ -221,7 +211,6 @@ function AdminLogin({ onLogin }: { onLogin: (member: MemberRecord) => void }) {
 // ---------------------------------------------------------------------------
 
 function OverviewTab({ onNavigate }: { onNavigate: (tab: Tab) => void }) {
-  const { bootstrap } = useApp();
   const [data, setData] = useState<any>(null);
   const [syncingId, setSyncingId] = useState<string | null>(null);
   const reload = useCallback(async () => {
@@ -350,14 +339,13 @@ function OverviewTab({ onNavigate }: { onNavigate: (tab: Tab) => void }) {
           </div>
         </section>
       </div>
-      <p className="help">Oppidum {bootstrap?.configured ? 'is configured' : ''} · data stays on this server.</p>
+      <p className="help">Oppidum · data stays on this server.</p>
     </div>
   );
 }
 
 function ImportTab() {
-  const { bootstrap } = useApp();
-  const tz = bootstrap?.household.timezone || 'UTC';
+  const { tz } = useApp();
   const [queue, setQueue] = useState<any>(null);
   const [members, setMembers] = useState<any[]>([]);
   const [expanded, setExpanded] = useState<string | null>(null);
@@ -2124,8 +2112,8 @@ function CalendarsTab() {
 }
 
 function DisplaysTab() {
-  const { bootstrap } = useApp();
-  const demo = !!bootstrap?.demo?.enabled;
+  const { demo: demoInfo } = useApp();
+  const demo = !!demoInfo?.enabled;
   const [pairings, setPairings] = useState<any[]>([]);
   const [displays, setDisplays] = useState<any[]>([]);
   const [members, setMembers] = useState<any[]>([]);
@@ -3826,6 +3814,7 @@ function AdminConsole({ member, onSignedOut }: { member: MemberRecord; onSignedO
 }
 
 export function AdminPage() {
+  const { refreshBootstrap } = useApp();
   const [state, setState] = useState<{ loading: boolean; member: MemberRecord | null }>({ loading: true, member: null });
   useEffect(() => {
     let cancelled = false;
@@ -3833,7 +3822,10 @@ export function AdminPage() {
       try {
         const res = await fetch('/api/admin/session');
         const data = await res.json();
-        if (!cancelled) setState({ loading: false, member: data?.authenticated ? data.member : null });
+        if (!cancelled) {
+          setState({ loading: false, member: data?.authenticated ? data.member : null });
+          if (data?.authenticated) void refreshBootstrap();
+        }
       } catch {
         if (!cancelled) setState({ loading: false, member: null });
       }
@@ -3841,7 +3833,7 @@ export function AdminPage() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [refreshBootstrap]);
   if (state.loading) {
     return (
       <div className="centered-page">
@@ -3851,7 +3843,7 @@ export function AdminPage() {
       </div>
     );
   }
-  if (!state.member) return <AdminLogin onLogin={(m) => setState({ loading: false, member: m })} />;
+  if (!state.member) return <AdminLogin onLogin={(m) => { setState({ loading: false, member: m }); void refreshBootstrap(); }} />;
   return <AdminConsole member={state.member} onSignedOut={() => setState({ loading: false, member: null })} />;
 }
 

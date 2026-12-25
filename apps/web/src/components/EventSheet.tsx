@@ -100,8 +100,8 @@ export function EventSheet({
   onClose: () => void;
 }) {
   const navigate = useNavigate();
-  const { member, members, tz, me, defaultCalendarId, bootstrap } = useApp();
-  const demo = !!bootstrap?.demo?.enabled;
+  const { member, members, tz, me, defaultCalendarId, demo: demoInfo } = useApp();
+  const demo = !!demoInfo?.enabled;
   const eventRaw = useLiveQuery(async () => (eventId ? (await db.events.get(eventId)) ?? null : null), [eventId]);
   const event = (eventRaw ?? null) as (EventRecord & { _pending?: number }) | null;
   const loadingEvent = !!eventId && eventRaw === undefined;

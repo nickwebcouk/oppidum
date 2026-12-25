@@ -110,8 +110,8 @@ export function TaskSheet({
   onOpenTask: (id: string) => void;
   defaults?: Record<string, any>;
 }) {
-  const { me, member, members, tz, bootstrap } = useApp();
-  const demo = !!bootstrap?.demo?.enabled;
+  const { me, member, members, tz, demo: demoInfo } = useApp();
+  const demo = !!demoInfo?.enabled;
   const task = useLiveQuery(async () => (taskId ? db.tasks.get(taskId) : undefined), [taskId]) ?? null;
   const statusesRaw = (useLiveQuery(() => db.statuses.toArray(), []) ?? []) as StatusRecord[];
   const labelsRaw = (useLiveQuery(() => db.labels.toArray(), []) ?? []) as LabelRecord[];

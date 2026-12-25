@@ -83,7 +83,7 @@ test('API security regressions', async () => {
   // Setup + admin session
   const setup = await app.inject({
     method: 'POST',
-    url: '/api/setup',
+    url: '/setup',
     payload: { householdName: 'Test', timezone: 'Europe/London', adminName: 'Admin', adminEmail: 'admin@example.com', password: 'adminpassword123' },
   });
   assert.equal(setup.statusCode, 200, setup.body);
@@ -108,15 +108,34 @@ test('API security regressions', async () => {
   assert.equal(adminLogin.statusCode, 200, adminLogin.body);
   const adminToken = adminLogin.json().token as string;
 
-  // H2: no secret/location fields in member lists or login responses
+  // API scoping: bootstrap requires auth, setup/join-preview are gone, /me is self-only and /members is separate
+  assert.equal((await app.inject({ method: 'GET', url: '/api/bootstrap' })).statusCode, 401);
+  const bootDevice = await device('GET', '/api/bootstrap', bobToken);
+  assert.equal(bootDevice.statusCode, 200, bootDevice.body);
+  assert.equal(bootDevice.json().household.name, 'Test');
+  assert.equal((await admin('GET', '/api/bootstrap')).statusCode, 200);
+  assert.equal((await app.inject({ method: 'POST', url: '/api/setup', payload: {} })).statusCode, 404);
+  assert.equal((await app.inject({ method: 'GET', url: '/api/join/preview?code=ABCD-EFGH' })).statusCode, 404);
+  assert.equal((await app.inject({ method: 'GET', url: '/api/demo/config' })).statusCode, 404);
+
   const meRes = await device('GET', '/api/me', bobToken);
   assert.equal(meRes.statusCode, 200);
   const me = meRes.json();
-  for (const m of me.members) {
+  assert.ok(!('members' in me), '/api/me must not include other members');
+  assert.ok(!('feed_urls' in me), '/api/me should not include unused feed_urls');
+  assert.equal(me.member.id, bobId);
+  assert.equal((await app.inject({ method: 'GET', url: '/api/members' })).statusCode, 401);
+  const membersRes = await device('GET', '/api/members', bobToken);
+  assert.equal(membersRes.statusCode, 200, membersRes.body);
+  const members = membersRes.json().members;
+  assert.ok(members.length >= 2);
+  for (const m of members) {
     for (const k of ['email', 'password_hash', 'totp_secret_enc', 'totp_enabled', 'latitude', 'longitude', 'location_name']) {
       assert.ok(!(k in m), `members list leaked ${k}`);
     }
   }
+  assert.equal((await device('DELETE', '/api/me/location', bobToken)).statusCode, 404);
+  assert.equal((await device('DELETE', '/api/me/weatherlocation', bobToken)).statusCode, 200);
   for (const k of ['email', 'password_hash', 'totp_secret_enc', 'totp_enabled']) assert.ok(!(k in me.member), `own member leaked ${k}`);
   assert.ok(!('totp_secret_enc' in reg.json().member));
 
@@ -169,7 +188,7 @@ test('API security regressions', async () => {
   // M6: second setup is rejected (no second admin)
   const setup2 = await app.inject({
     method: 'POST',
-    url: '/api/setup',
+    url: '/setup',
     payload: { householdName: 'Again', timezone: 'UTC', adminName: 'Evil', adminEmail: 'evil@example.com', password: 'adminpassword123' },
   });
   assert.equal(setup2.statusCode, 409);

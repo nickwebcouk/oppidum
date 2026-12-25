@@ -96,6 +96,71 @@ export async function registerApiDocs(app: FastifyInstance): Promise<void> {
         if (!isApiDocsEnabled()) return notFound(reply);
       },
     },
-    theme: { title: 'Oppidum API docs' },
+    theme: {
+      title: 'Oppidum API docs',
+      // When an admin opens the live docs while signed in to the app on this
+      // browser, attach their device token to same-origin /api requests so
+      // Try it out works on device endpoints (categories, labels, /api/me, …).
+      js: [
+        {
+          filename: 'device-token.js',
+          content: `(function () {
+  function readToken() { try { return localStorage.getItem('oppidum_device_token'); } catch (e) { return null; } }
+  function originOf(url) { try { return new URL(url, location.href); } catch (e) { return null; } }
+  function withToken(headers, token) {
+    var has = function (name) {
+      if (!headers) return false;
+      if (typeof Headers !== 'undefined' && headers instanceof Headers) return headers.has(name);
+      if (Array.isArray(headers)) return headers.some(function (pair) { return String(pair[0]).toLowerCase() === name; });
+      return Object.keys(headers).some(function (k) { return k.toLowerCase() === name; });
+    };
+    if (has('authorization') || has('x-api-key') || has('x-device-token')) return headers;
+    if (typeof Headers !== 'undefined' && headers instanceof Headers) { headers.set('x-device-token', token); return headers; }
+    if (Array.isArray(headers)) { headers.push(['x-device-token', token]); return headers; }
+    var out = {};
+    if (headers) for (var k in headers) out[k] = headers[k];
+    out['x-device-token'] = token;
+    return out;
+  }
+  if (typeof window.fetch === 'function') {
+    var origFetch = window.fetch;
+    window.fetch = function (input, init) {
+      try {
+        var token = readToken();
+        var raw = typeof input === 'string' || input instanceof URL ? String(input) : (input && input.url);
+        var u = raw ? originOf(raw) : null;
+        if (token && u && u.origin === location.origin && /^\\/api\\//.test(u.pathname) && !/^\\/api\\/docs/.test(u.pathname)) {
+          var opts = Object.assign({}, init || {});
+          opts.headers = withToken(opts.headers, token);
+          opts.credentials = opts.credentials || 'same-origin';
+          return origFetch.call(this, input, opts);
+        }
+      } catch (e) {}
+      return origFetch.apply(this, arguments);
+    };
+  }
+  if (typeof XMLHttpRequest !== 'undefined') {
+    var origOpen = XMLHttpRequest.prototype.open;
+    var origSend = XMLHttpRequest.prototype.send;
+    var origSet = XMLHttpRequest.prototype.setRequestHeader;
+    XMLHttpRequest.prototype.open = function (method, url) { this.__oppidumUrl = url; this.__oppidumHeaders = {}; return origOpen.apply(this, arguments); };
+    XMLHttpRequest.prototype.setRequestHeader = function (name, value) { this.__oppidumHeaders[String(name).toLowerCase()] = true; return origSet.apply(this, arguments); };
+    XMLHttpRequest.prototype.send = function () {
+      try {
+        var token = readToken();
+        var u = this.__oppidumUrl ? originOf(this.__oppidumUrl) : null;
+        var h = this.__oppidumHeaders || {};
+        if (token && u && u.origin === location.origin && /^\\/api\\//.test(u.pathname) && !/^\\/api\\/docs/.test(u.pathname) && !h['authorization'] && !h['x-api-key'] && !h['x-device-token']) {
+          origSet.call(this, 'x-device-token', token);
+          this.withCredentials = true;
+        }
+      } catch (e) {}
+      return origSend.apply(this, arguments);
+    };
+  }
+})();`,
+        },
+      ],
+    },
   });
 }

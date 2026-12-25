@@ -22,9 +22,9 @@ function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
 }
 
 export function SettingsPage() {
-  const { me, member, email, theme, setTheme, resolvedTheme, colourTheme, setColourTheme, bootstrap, householdName, tz, refreshMe } = useApp();
+  const { me, member, email, theme, setTheme, resolvedTheme, colourTheme, setColourTheme, bootstrap, demo: demoInfo, householdName, tz, refreshMe } = useApp();
   const sync = useSyncState();
-  const demo = !!bootstrap?.demo?.enabled;
+  const demo = !!demoInfo?.enabled;
   const [pushBusy, setPushBusy] = useState(false);
   const [pushOn, setPushOn] = useState<boolean | null>(null);
   const [confirmSignOut, setConfirmSignOut] = useState(false);
@@ -325,7 +325,7 @@ export function SettingsPage() {
     setLocationBusy(true);
     setLocationError(null);
     try {
-      const res = await deviceApi<{ ok: boolean; error?: string; member?: { location_name?: string | null } }>('/api/me/location', {
+      const res = await deviceApi<{ ok: boolean; error?: string; member?: { location_name?: string | null } }>('/api/me/weatherlocation', {
         method: 'PUT',
         body: { query },
       });
@@ -345,7 +345,7 @@ export function SettingsPage() {
   const clearLocation = async () => {
     setLocationBusy(true);
     try {
-      const res = await deviceApi('/api/me/location', { method: 'DELETE' });
+      const res = await deviceApi('/api/me/weatherlocation', { method: 'DELETE' });
       if (!res.ok) {
         toast(res.data?.error || 'Could not remove your location.', 'error');
         return;
