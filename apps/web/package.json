@@ -11,7 +11,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "@fontsource-variable/gabarito": "^5.3.1",
+    "@fontsource-variable/gabarito": "^6.0.0",
     "@fontsource-variable/nunito-sans": "^5.3.1",
     "@oppidum/shared": "*",
     "@simplewebauthn/browser": "^14.2.0",
