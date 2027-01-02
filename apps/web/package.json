@@ -12,7 +12,7 @@
   },
   "dependencies": {
     "@fontsource-variable/gabarito": "^5.3.1",
-    "@fontsource-variable/nunito-sans": "^5.3.1",
+    "@fontsource-variable/nunito-sans": "^6.0.0",
     "@oppidum/shared": "*",
     "@simplewebauthn/browser": "^14.2.0",
     "dexie": "^4.4.7",
